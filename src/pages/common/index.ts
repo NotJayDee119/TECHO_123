@@ -1,0 +1,11 @@
+export { default as Home } from './Home';
+export { default as About } from './About';
+export { default as Contact } from './Contact';
+export { default as Profile } from './Profile';
+export { default as RoomDetail } from './RoomDetail';
+export { default as BookingConfirmation } from './BookingConfirmation';
+export { default as MoveInConfirmation } from './MoveInConfirmation';
+export { default as SubmitReview } from './SubmitReview';
+export { default as ReviewSuccess } from './ReviewSuccess';
+export { default as HostAccess } from './HostAccess';
+export { default as VerifyHostId } from './VerifyHostId';

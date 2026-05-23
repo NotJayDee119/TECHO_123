@@ -1,0 +1,811 @@
+// Authentication and User Context for SharedSpace Platform
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import type { ReactNode } from 'react';
+import type { User, ParentUser, StudentUser, LandlordUser, AdminUser } from '../types';
+import { supabase } from '../lib/supabase';
+import { generateId } from '../utils/helpers';
+
+interface AuthContextType {
+  user: User | null;
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  logout: () => Promise<void>;
+  registerParent: (data: RegisterParentData) => Promise<{ success: boolean; error?: string; user?: ParentUser }>;
+  registerStudent: (data: RegisterStudentData) => Promise<{ success: boolean; error?: string; user?: StudentUser }>;
+  registerLandlord: (data: RegisterLandlordData) => Promise<{ success: boolean; error?: string; user?: LandlordUser }>;
+  verifyLandlordId: (
+    landlordId: string,
+    documentType: string,
+    documentPhoto: string,
+    businessPermitPhoto: string,
+    addressProofPhoto: string
+  ) => Promise<{ success: boolean; error?: string }>;
+  linkStudent: (parentId: string, studentEmail: string) => Promise<{ success: boolean; error?: string }>;
+  linkParent: (studentId: string, parentEmail: string) => Promise<{ success: boolean; error?: string }>;
+  verifyStudentId: (studentId: string, idType: string, idPhoto: string) => Promise<{ success: boolean; error?: string }>;
+  getUser: (userId: string) => Promise<User | null>;
+  getAllUsers: () => Promise<User[]>;
+  getParents: () => Promise<ParentUser[]>;
+  getStudents: () => Promise<StudentUser[]>;
+  getLandlords: () => Promise<LandlordUser[]>;
+  updateUser: (userId: string, updates: Partial<User>) => Promise<void>;
+}
+
+interface RegisterParentData {
+  email: string;
+  phone: string;
+  firstName: string;
+  lastName: string;
+  password: string;
+}
+
+interface RegisterStudentData {
+  email: string;
+  phone: string;
+  firstName: string;
+  lastName: string;
+  password: string;
+  parentId?: string;
+  invitationToken?: string;
+}
+
+interface RegisterLandlordData {
+  email: string;
+  phone: string;
+  firstName: string;
+  lastName: string;
+  password: string;
+  businessPermit?: File;
+  propertyDocument?: File;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Load auth state on mount and listen for auth changes
+  useEffect(() => {
+    // Check current session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        loadUserProfile(session.user.id);
+      } else {
+        setIsLoading(false);
+      }
+    });
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        loadUserProfile(session.user.id);
+      } else {
+        setUser(null);
+        setIsLoading(false);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const loadUserProfile = async (userId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', userId)
+        .single();
+
+      if (error) {
+        console.error('Error loading user profile:', error);
+        // If user profile doesn't exist, sign out
+        if (error.code === 'PGRST116') {
+          console.error('User profile not found in database. Please contact support.');
+          await supabase.auth.signOut();
+          setUser(null);
+          setIsLoading(false);
+          return;
+        }
+        throw error;
+      }
+
+      if (data) {
+        // Map database fields to User type
+        const userProfile: User = {
+          id: data.id,
+          email: data.email,
+          firstName: data.first_name,
+          lastName: data.last_name,
+          phone: data.phone,
+          role: data.role,
+          createdAt: data.created_at,
+          isVerified: data.is_verified || false,
+        };
+
+        // Add role-specific fields
+        if (data.role === 'student') {
+          (userProfile as StudentUser).linkedParentId = data.linked_parent_id;
+          (userProfile as StudentUser).identityVerificationStatus = data.identity_verification_status || 'pending';
+          (userProfile as StudentUser).governmentIdType = data.government_id_type;
+          (userProfile as StudentUser).governmentIdPhoto = data.government_id_photo;
+        } else if (data.role === 'parent') {
+          (userProfile as ParentUser).linkedStudentIds = data.linked_student_ids || [];
+        } else if (data.role === 'landlord') {
+          (userProfile as LandlordUser).boardingHouseIds = data.boarding_house_ids || [];
+          (userProfile as LandlordUser).identityVerificationStatus = data.identity_verification_status || 'pending';
+          (userProfile as LandlordUser).propertyDocumentType = data.property_document_type;
+          (userProfile as LandlordUser).propertyDocumentPhoto = data.property_document_photo;
+          (userProfile as LandlordUser).businessPermitPhoto = data.business_permit_photo;
+          (userProfile as LandlordUser).addressProofPhoto = data.address_proof_photo;
+        }
+
+        setUser(userProfile);
+      }
+    } catch (error) {
+      console.error('Error loading user profile:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const findUserById = useCallback(async (userId: string): Promise<User | null> => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', userId)
+        .single();
+
+      if (error || !data) return null;
+
+      return {
+        id: data.id,
+        email: data.email,
+        firstName: data.first_name,
+        lastName: data.last_name,
+        phone: data.phone,
+        role: data.role,
+        createdAt: data.created_at,
+        isVerified: data.is_verified || false,
+      };
+    } catch (error) {
+      console.error('Error finding user:', error);
+      return null;
+    }
+  }, []);
+
+  const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
+    setIsLoading(true);
+    
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        setIsLoading(false);
+        return { success: false, error: error.message };
+      }
+
+      if (data.user) {
+        // Check if email is verified
+        if (!data.user.email_confirmed_at) {
+          // Email not verified
+          await supabase.auth.signOut();
+          setIsLoading(false);
+          return { 
+            success: false, 
+            error: 'Please verify your email address. Check your inbox for the verification link.' 
+          };
+        }
+
+        await loadUserProfile(data.user.id);
+        return { success: true };
+      }
+
+      setIsLoading(false);
+      return { success: false, error: 'Login failed' };
+    } catch (error) {
+      setIsLoading(false);
+      return { success: false, error: 'An unexpected error occurred' };
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+  }, []);
+
+  const registerParent = useCallback(async (data: RegisterParentData): Promise<{ success: boolean; error?: string; user?: ParentUser }> => {
+    try {
+      // Create auth user
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email: data.email,
+        password: data.password,
+        options: {
+          data: {
+            first_name: data.firstName,
+            last_name: data.lastName,
+            phone: data.phone,
+            role: 'parent',
+          },
+        },
+      });
+
+      if (authError) {
+        return { success: false, error: authError.message };
+      }
+
+      if (!authData.user) {
+        return { success: false, error: 'Failed to create account' };
+      }
+
+      // Create user profile
+      const { error: profileError } = await supabase
+        .from('users')
+        .insert({
+          id: authData.user.id,
+          email: data.email.toLowerCase(),
+          first_name: data.firstName,
+          last_name: data.lastName,
+          phone: data.phone,
+          role: 'parent',
+          is_verified: true,
+          linked_student_ids: [],
+          created_at: new Date().toISOString(),
+        });
+
+      if (profileError) {
+        return { success: false, error: 'Failed to create profile' };
+      }
+
+      // Create parent profile
+      const { error: parentProfileError } = await supabase
+        .from('parent_profiles')
+        .insert({
+          user_id: authData.user.id,
+          linked_student_ids: [],
+        });
+
+      if (parentProfileError) {
+        console.error('Failed to create parent profile:', parentProfileError);
+      }
+
+      const newParent: ParentUser = {
+        id: authData.user.id,
+        email: data.email.toLowerCase(),
+        phone: data.phone,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        role: 'parent',
+        createdAt: new Date().toISOString(),
+        isVerified: true,
+        linkedStudentIds: [],
+      };
+
+      // Don't set user state - user needs to verify email first
+      // setUser(newParent);
+      return { success: true, user: newParent };
+    } catch (error) {
+      console.error('Registration error:', error);
+      return { success: false, error: 'An unexpected error occurred' };
+    }
+  }, []);
+
+  const registerStudent = useCallback(async (data: RegisterStudentData): Promise<{ success: boolean; error?: string; user?: StudentUser }> => {
+    try {
+      // Create auth user
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email: data.email,
+        password: data.password,
+        options: {
+          data: {
+            first_name: data.firstName,
+            last_name: data.lastName,
+            phone: data.phone,
+            role: 'student',
+          },
+        },
+      });
+
+      if (authError) {
+        return { success: false, error: authError.message };
+      }
+
+      if (!authData.user) {
+        return { success: false, error: 'Failed to create account' };
+      }
+
+      // Create user profile
+      const { error: profileError } = await supabase
+        .from('users')
+        .insert({
+          id: authData.user.id,
+          email: data.email.toLowerCase(),
+          first_name: data.firstName,
+          last_name: data.lastName,
+          phone: data.phone,
+          role: 'student',
+          is_verified: false,
+          linked_parent_id: data.parentId || null,
+          identity_verification_status: 'pending',
+          created_at: new Date().toISOString(),
+        });
+
+      if (profileError) {
+        return { success: false, error: 'Failed to create profile' };
+      }
+
+      // Create student profile
+      const { error: studentProfileError } = await supabase
+        .from('student_profiles')
+        .insert({
+          user_id: authData.user.id,
+          linked_parent_id: data.parentId || null,
+          identity_verification_status: 'pending',
+        });
+
+      if (studentProfileError) {
+        console.error('Failed to create student profile:', studentProfileError);
+      }
+
+      const newStudent: StudentUser = {
+        id: authData.user.id,
+        email: data.email.toLowerCase(),
+        phone: data.phone,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        role: 'student',
+        createdAt: new Date().toISOString(),
+        isVerified: false,
+        linkedParentId: data.parentId,
+        identityVerificationStatus: 'pending',
+      };
+
+      // Don't set user state - user needs to verify email first
+      // setUser(newStudent);
+      return { success: true, user: newStudent };
+    } catch (error) {
+      console.error('Registration error:', error);
+      return { success: false, error: 'An unexpected error occurred' };
+    }
+  }, []);
+
+  const registerLandlord = useCallback(async (data: RegisterLandlordData): Promise<{ success: boolean; error?: string; user?: LandlordUser }> => {
+    try {
+      // Create auth user
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email: data.email,
+        password: data.password,
+        options: {
+          data: {
+            first_name: data.firstName,
+            last_name: data.lastName,
+            phone: data.phone,
+            role: 'landlord',
+          },
+        },
+      });
+
+      if (authError) {
+        return { success: false, error: authError.message };
+      }
+
+      if (!authData.user) {
+        return { success: false, error: 'Failed to create account' };
+      }
+
+      let businessPermitUrl = '';
+      let propertyDocumentUrl = '';
+
+      // Upload business permit if provided
+      if (data.businessPermit) {
+        const fileExt = data.businessPermit.name.split('.').pop();
+        const fileName = `${authData.user.id}/business-permit-${Date.now()}.${fileExt}`;
+        
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('landlord-documents')
+          .upload(fileName, data.businessPermit);
+
+        if (uploadError) {
+          console.error('Business permit upload error:', uploadError);
+          return { success: false, error: 'Failed to upload business permit' };
+        }
+
+        // Get public URL
+        const { data: urlData } = supabase.storage
+          .from('landlord-documents')
+          .getPublicUrl(fileName);
+        
+        businessPermitUrl = urlData.publicUrl;
+      }
+
+      // Upload property document if provided
+      if (data.propertyDocument) {
+        const fileExt = data.propertyDocument.name.split('.').pop();
+        const fileName = `${authData.user.id}/property-document-${Date.now()}.${fileExt}`;
+        
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('landlord-documents')
+          .upload(fileName, data.propertyDocument);
+
+        if (uploadError) {
+          console.error('Property document upload error:', uploadError);
+          return { success: false, error: 'Failed to upload property document' };
+        }
+
+        // Get public URL
+        const { data: urlData } = supabase.storage
+          .from('landlord-documents')
+          .getPublicUrl(fileName);
+        
+        propertyDocumentUrl = urlData.publicUrl;
+      }
+
+      // Create user profile
+      const { error: profileError } = await supabase
+        .from('users')
+        .insert({
+          id: authData.user.id,
+          email: data.email.toLowerCase(),
+          first_name: data.firstName,
+          last_name: data.lastName,
+          phone: data.phone,
+          role: 'landlord',
+          is_verified: false,
+          identity_verification_status: 'pending',
+          business_permit_photo: businessPermitUrl,
+          property_document_photo: propertyDocumentUrl,
+          created_at: new Date().toISOString(),
+        });
+
+      if (profileError) {
+        return { success: false, error: 'Failed to create profile' };
+      }
+
+      // Create landlord profile
+      const { error: landlordProfileError } = await supabase
+        .from('landlord_profiles')
+        .insert({
+          user_id: authData.user.id,
+          identity_verification_status: 'pending',
+          business_permit_photo: businessPermitUrl,
+          property_document_photo: propertyDocumentUrl,
+        });
+
+      if (landlordProfileError) {
+        console.error('Failed to create landlord profile:', landlordProfileError);
+      }
+
+      const newLandlord: LandlordUser = {
+        id: authData.user.id,
+        email: data.email.toLowerCase(),
+        phone: data.phone,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        role: 'landlord',
+        createdAt: new Date().toISOString(),
+        isVerified: false,
+        boardingHouseIds: [],
+        businessPermitPhoto: businessPermitUrl,
+        propertyDocumentPhoto: propertyDocumentUrl,
+      };
+
+      // Don't set user state - user needs to verify email first
+      // setUser(newLandlord);
+      return { success: true, user: newLandlord };
+    } catch (error) {
+      console.error('Registration error:', error);
+      return { success: false, error: 'An unexpected error occurred' };
+    }
+  }, []);
+
+  const verifyLandlordId = useCallback(async (
+    landlordId: string,
+    documentType: string,
+    documentPhoto: string,
+    businessPermitPhoto: string,
+    addressProofPhoto: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!documentType || !documentPhoto || !businessPermitPhoto || !addressProofPhoto) {
+      return { success: false, error: 'Please complete all required uploads.' };
+    }
+
+    try {
+      // Update user profile
+      const { error: userError } = await supabase
+        .from('users')
+        .update({
+          is_verified: true,
+          property_document_type: documentType,
+          property_document_photo: documentPhoto,
+          business_permit_photo: businessPermitPhoto,
+          address_proof_photo: addressProofPhoto,
+          identity_verification_status: 'verified',
+        })
+        .eq('id', landlordId);
+
+      if (userError) {
+        return { success: false, error: userError.message };
+      }
+
+      // Update landlord profile
+      const { error: landlordError } = await supabase
+        .from('landlord_profiles')
+        .update({
+          property_document_type: documentType,
+          property_document_photo: documentPhoto,
+          business_permit_photo: businessPermitPhoto,
+          address_proof_photo: addressProofPhoto,
+          identity_verification_status: 'verified',
+        })
+        .eq('user_id', landlordId);
+
+      if (landlordError) {
+        console.error('Failed to update landlord profile:', landlordError);
+      }
+
+      // Update local user state
+      if (user?.id === landlordId) {
+        setUser(prev => prev ? {
+          ...prev,
+          isVerified: true,
+          propertyDocumentType: documentType as LandlordUser['propertyDocumentType'],
+          propertyDocumentPhoto: documentPhoto,
+          businessPermitPhoto,
+          addressProofPhoto,
+          identityVerificationStatus: 'verified',
+        } as LandlordUser : null);
+      }
+
+      return { success: true };
+    } catch (error) {
+      console.error('Verification error:', error);
+      return { success: false, error: 'An unexpected error occurred' };
+    }
+  }, [user]);
+
+  const linkStudent = useCallback(async (parentId: string, studentEmail: string): Promise<{ success: boolean; error?: string }> => {
+    // This function is kept for backward compatibility but parent-student linking
+    // is now handled through the invitation system
+    return { success: true };
+  }, []);
+
+  const linkParent = useCallback(async (studentId: string, parentEmail: string): Promise<{ success: boolean; error?: string }> => {
+    // This function is kept for backward compatibility but parent-student linking
+    // is now handled through the invitation system
+    return { success: true };
+  }, []);
+
+  const verifyStudentId = useCallback(async (
+    studentId: string,
+    idType: string,
+    idPhoto: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      // Update user profile
+      const { error: userError } = await supabase
+        .from('users')
+        .update({
+          is_verified: true,
+          government_id_type: idType,
+          government_id_photo: idPhoto,
+          identity_verification_status: 'verified',
+        })
+        .eq('id', studentId);
+
+      if (userError) {
+        return { success: false, error: userError.message };
+      }
+
+      // Update student profile
+      const { error: studentError } = await supabase
+        .from('student_profiles')
+        .update({
+          government_id_type: idType,
+          government_id_photo: idPhoto,
+          identity_verification_status: 'verified',
+        })
+        .eq('user_id', studentId);
+
+      if (studentError) {
+        console.error('Failed to update student profile:', studentError);
+      }
+
+      // Update current user if it's the student being verified
+      if (user?.id === studentId) {
+        setUser(prev => prev ? {
+          ...prev,
+          isVerified: true,
+          governmentIdType: idType as StudentUser['governmentIdType'],
+          governmentIdPhoto: idPhoto,
+          identityVerificationStatus: 'verified',
+        } as StudentUser : null);
+      }
+
+      return { success: true };
+    } catch (error) {
+      console.error('Verification error:', error);
+      return { success: false, error: 'An unexpected error occurred' };
+    }
+  }, [user]);
+
+  const getUser = useCallback(async (userId: string): Promise<User | null> => {
+    return await findUserById(userId);
+  }, [findUserById]);
+
+  const getAllUsers = useCallback(async (): Promise<User[]> => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('*');
+
+      if (error) throw error;
+
+      return data.map(d => ({
+        id: d.id,
+        email: d.email,
+        firstName: d.first_name,
+        lastName: d.last_name,
+        phone: d.phone,
+        role: d.role,
+        createdAt: d.created_at,
+        isVerified: d.is_verified || false,
+      }));
+    } catch (error) {
+      console.error('Error fetching users:', error);
+      return [];
+    }
+  }, []);
+
+  const getParents = useCallback(async (): Promise<ParentUser[]> => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('role', 'parent');
+
+      if (error) throw error;
+
+      return data.map(d => ({
+        id: d.id,
+        email: d.email,
+        firstName: d.first_name,
+        lastName: d.last_name,
+        phone: d.phone,
+        role: 'parent',
+        createdAt: d.created_at,
+        isVerified: d.is_verified || false,
+        linkedStudentIds: d.linked_student_ids || [],
+      }));
+    } catch (error) {
+      console.error('Error fetching parents:', error);
+      return [];
+    }
+  }, []);
+
+  const getStudents = useCallback(async (): Promise<StudentUser[]> => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('role', 'student');
+
+      if (error) throw error;
+
+      return data.map(d => ({
+        id: d.id,
+        email: d.email,
+        firstName: d.first_name,
+        lastName: d.last_name,
+        phone: d.phone,
+        role: 'student',
+        createdAt: d.created_at,
+        isVerified: d.is_verified || false,
+        linkedParentId: d.linked_parent_id,
+        identityVerificationStatus: d.identity_verification_status || 'pending',
+        governmentIdType: d.government_id_type,
+        governmentIdPhoto: d.government_id_photo,
+      }));
+    } catch (error) {
+      console.error('Error fetching students:', error);
+      return [];
+    }
+  }, []);
+
+  const getLandlords = useCallback(async (): Promise<LandlordUser[]> => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('role', 'landlord');
+
+      if (error) throw error;
+
+      return data.map(d => ({
+        id: d.id,
+        email: d.email,
+        firstName: d.first_name,
+        lastName: d.last_name,
+        phone: d.phone,
+        role: 'landlord',
+        createdAt: d.created_at,
+        isVerified: d.is_verified || false,
+        boardingHouseIds: d.boarding_house_ids || [],
+        identityVerificationStatus: d.identity_verification_status || 'pending',
+        propertyDocumentType: d.property_document_type,
+        propertyDocumentPhoto: d.property_document_photo,
+        businessPermitPhoto: d.business_permit_photo,
+        addressProofPhoto: d.address_proof_photo,
+      }));
+    } catch (error) {
+      console.error('Error fetching landlords:', error);
+      return [];
+    }
+  }, []);
+
+  const updateUser = useCallback(async (userId: string, updates: Partial<User>) => {
+    try {
+      // Convert camelCase to snake_case for database
+      const dbUpdates: Record<string, any> = {};
+      Object.entries(updates).forEach(([key, value]) => {
+        const snakeKey = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
+        dbUpdates[snakeKey] = value;
+      });
+
+      const { error } = await supabase
+        .from('users')
+        .update(dbUpdates)
+        .eq('id', userId);
+
+      if (error) throw error;
+
+      // Update local user state if it's the current user
+      if (user?.id === userId) {
+        setUser(prev => prev ? { ...prev, ...updates } : null);
+      }
+    } catch (error) {
+      console.error('Error updating user:', error);
+    }
+  }, [user]);
+
+  const value: AuthContextType = {
+    user,
+    isAuthenticated: !!user,
+    isLoading,
+    login,
+    logout,
+    registerParent,
+    registerStudent,
+    registerLandlord,
+    verifyLandlordId,
+    linkStudent,
+    linkParent,
+    verifyStudentId,
+    getUser,
+    getAllUsers,
+    getParents,
+    getStudents,
+    getLandlords,
+    updateUser,
+  };
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextType {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+}
+
+export default AuthContext;
