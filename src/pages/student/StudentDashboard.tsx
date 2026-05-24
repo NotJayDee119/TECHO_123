@@ -116,30 +116,7 @@ const StudentDashboard = () => {
       };
     });
 
-    const sampleEntries = [
-      {
-        id: 'sample-payment-1',
-        source: 'Sunshine Boarding House',
-        type: 'Reservation Payment',
-        amount: 6500,
-        status: 'Paid',
-        paidAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-        reference: 'TX-SAMPLE-2026-101',
-        reservationExpiresAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      {
-        id: 'sample-payment-2',
-        source: 'City View Residences',
-        type: 'Booking Payment',
-        amount: 7200,
-        status: 'Paid',
-        paidAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
-        reference: 'TX-SAMPLE-2026-102',
-        reservationExpiresAt: undefined,
-      },
-    ];
-
-    return [...realEntries, ...sampleEntries].sort(
+    return [...realEntries].sort(
       (a, b) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime()
     );
   }, [bookings, getBoardingHouse]);
@@ -280,12 +257,6 @@ const StudentDashboard = () => {
     }
 
     setMoveOutReviewError('');
-
-    if (moveOutFlowBookingId === '__sample__') {
-      setMoveOutFlowBookingId(null);
-      resetMoveOutReviewForm();
-      return;
-    }
 
     handleLeaveBooking(moveOutFlowBookingId);
     setMoveOutFlowBookingId(null);
@@ -434,25 +405,8 @@ const StudentDashboard = () => {
                 <h2 className="text-xl font-bold text-gray-900">Currently Staying</h2>
               </div>
               {activeBookings.length === 0 ? (
-                <div className="p-6 space-y-4">
-                  <p className="text-sm text-gray-500">You are not currently checked in to an active stay.</p>
-                  <div className="border border-dashed border-gray-300 rounded-xl p-4 bg-gray-50">
-                    <div className="flex justify-between items-start gap-4">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 bg-blue-100 px-2 py-1 rounded-full inline-block mb-2">Sample Stay</p>
-                        <h3 className="font-semibold text-gray-900">Sunshine Boarding House</h3>
-                        <p className="text-sm text-gray-600">Room 203 • Manila</p>
-                        <p className="text-sm text-gray-500 mt-1">June 1, 2026 - May 31, 2027</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openMoveOutFlow('__sample__')}
-                        className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700"
-                      >
-                        Move Out
-                      </button>
-                    </div>
-                  </div>
+                <div className="p-6 text-sm text-gray-500">
+                  You are not currently checked in to an active stay.
                 </div>
               ) : (
                 <div className="divide-y divide-gray-100">
@@ -694,7 +648,7 @@ const StudentDashboard = () => {
               <div className="bg-white rounded-xl shadow-sm">
                 <div className="p-6 border-b border-gray-100">
                   <h2 className="text-xl font-bold text-gray-900">Payment History</h2>
-                  <p className="text-sm text-gray-600 mt-1">All booking and reservation payments, including sample records.</p>
+                  <p className="text-sm text-gray-600 mt-1">All booking and reservation payments.</p>
                 </div>
 
                 {paymentHistoryEntries.length === 0 ? (

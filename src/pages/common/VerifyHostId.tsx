@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertCircle, Building2, CheckCircle, FileText, MapPin, Shield, Upload } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AlertCircle, Building2, CheckCircle, FileText, MapPin, Shield, Upload, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context';
 
 const VerifyHostId = () => {
+  const navigate = useNavigate();
   const { user, verifyLandlordId } = useAuth();
   const [documentType, setDocumentType] = useState('');
   const [validIdPhoto, setValidIdPhoto] = useState<string | null>(null);
@@ -160,6 +161,35 @@ const VerifyHostId = () => {
               <Upload className="w-4 h-4" />
               {isSubmitting ? 'Submitting...' : 'Submit Verification Documents'}
             </button>
+
+            {/* Skip Button */}
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-gray-200"></div>
+              </div>
+              <div className="relative flex justify-center text-sm">
+                <span className="px-4 bg-white text-gray-500">or</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard/landlord')}
+              className="w-full py-2.5 rounded-lg border-2 border-gray-300 text-gray-700 font-medium hover:bg-gray-50 flex justify-center items-center gap-2"
+            >
+              Skip for Now
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm">
+              <p className="text-yellow-900 font-medium mb-1">⚠️ Verification Benefits</p>
+              <ul className="text-yellow-800 space-y-1 text-xs">
+                <li>• <strong>Unverified:</strong> Can post only 1 room</li>
+                <li>• <strong>Verified:</strong> Unlimited room postings</li>
+                <li>• <strong>Verified:</strong> Higher trust from tenants</li>
+                <li>• You can verify later from your dashboard</li>
+              </ul>
+            </div>
           </form>
         </div>
       </div>

@@ -80,7 +80,7 @@ const ParentDashboard = () => {
     );
   }
 
-  const parentUser = user as any;
+  // parentUser variable removed - using user directly
   const bookings = getBookingsByParent(user.id);
   const activeBookings = bookings.filter((booking) => booking.status === 'active');
   // linkedStudents is now loaded via useEffect
@@ -104,30 +104,7 @@ const ParentDashboard = () => {
       };
     });
 
-    const sampleEntries = [
-      {
-        id: 'sample-payment-parent-1',
-        source: 'Greenfield Residences',
-        type: 'Reservation Payment',
-        amount: 7000,
-        status: 'Paid',
-        paidAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
-        reference: 'TX-PARENT-SAMPLE-201',
-        reservationExpiresAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      {
-        id: 'sample-payment-parent-2',
-        source: 'Northview Boarding House',
-        type: 'Booking Payment',
-        amount: 8500,
-        status: 'Paid',
-        paidAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
-        reference: 'TX-PARENT-SAMPLE-202',
-        reservationExpiresAt: undefined,
-      },
-    ];
-
-    return [...realEntries, ...sampleEntries].sort(
+    return [...realEntries].sort(
       (a, b) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime()
     );
   }, [bookings, getBoardingHouse]);
@@ -239,25 +216,8 @@ const ParentDashboard = () => {
                 <h2 className="text-xl font-bold text-gray-900">Currently Staying</h2>
               </div>
               {activeBookings.length === 0 ? (
-                <div className="p-6 space-y-4">
-                  <p className="text-sm text-gray-500">No active stay right now for your linked students.</p>
-                  <div className="border border-dashed border-gray-300 rounded-xl p-4 bg-gray-50">
-                    <div className="flex justify-between items-start gap-4">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 bg-blue-100 px-2 py-1 rounded-full inline-block mb-2">Sample Stay</p>
-                        <h3 className="font-semibold text-gray-900">Greenfield Residences</h3>
-                        <p className="text-sm text-gray-600">Room 106 • Cebu City</p>
-                        <p className="text-sm text-gray-500 mt-1">June 5, 2026 - May 30, 2027</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg text-sm cursor-not-allowed"
-                        disabled
-                      >
-                        Move Out
-                      </button>
-                    </div>
-                  </div>
+                <div className="p-6 text-sm text-gray-500">
+                  No active stay right now for your linked students.
                 </div>
               ) : (
                 <div className="divide-y divide-gray-100">
@@ -491,7 +451,7 @@ const ParentDashboard = () => {
               <div className="bg-white rounded-xl shadow-sm">
                 <div className="p-6 border-b border-gray-100">
                   <h2 className="text-xl font-bold text-gray-900">Payment History</h2>
-                  <p className="text-sm text-gray-600 mt-1">All booking and reservation payments, including sample records.</p>
+                  <p className="text-sm text-gray-600 mt-1">All booking and reservation payments.</p>
                 </div>
 
                 {paymentHistoryEntries.length === 0 ? (

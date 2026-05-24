@@ -1,11 +1,24 @@
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Users, ArrowLeft } from 'lucide-react';
 import { useAuth, useAppData } from '../../context';
+import type { StudentUser } from '../../types';
 import { formatDate } from '../../utils/helpers';
 
 const LandlordActiveTenantsPage = () => {
   const { user, getStudents } = useAuth();
   const { getBookingsByLandlord, getBoardingHouse, getRoom } = useAppData();
+  const [students, setStudents] = useState<StudentUser[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadStudents = async () => {
+      const data = await getStudents();
+      setStudents(data);
+      setLoading(false);
+    };
+    loadStudents();
+  }, [getStudents]);
 
   if (!user || user.role !== 'landlord') {
     return (
@@ -18,7 +31,17 @@ const LandlordActiveTenantsPage = () => {
     );
   }
 
-  const students = getStudents();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center pt-20">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-gray-300 border-t-gray-900 rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
   const activeBookings = getBookingsByLandlord(user.id).filter((booking) => booking.status === 'active');
 
   return (

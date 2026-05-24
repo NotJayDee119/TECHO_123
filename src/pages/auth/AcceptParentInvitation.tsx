@@ -14,6 +14,7 @@ const AcceptParentInvitation = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showEmailVerification, setShowEmailVerification] = useState(false);
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -74,8 +75,8 @@ const AcceptParentInvitation = () => {
     setIsLoading(false);
 
     if (result.success) {
-      // Show success message and redirect to login
-      navigate('/login?registered=parent&linked=true');
+      // Show email verification popup
+      setShowEmailVerification(true);
     } else {
       setError(result.error || 'Failed to create account');
     }
@@ -116,6 +117,50 @@ const AcceptParentInvitation = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center py-12 px-4 pt-24">
+      {/* Email Verification Popup */}
+      {showEmailVerification && (
+        <div className="fixed inset-0 bg-white/30 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-backdrop-fade">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 animate-slide-up border border-gray-100">
+            <div className="text-center">
+              <div className="mx-auto w-20 h-20 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center mb-6 shadow-lg">
+                <Mail className="w-10 h-10 text-white" />
+              </div>
+              <h3 className="text-3xl font-bold text-gray-900 mb-3">Check Your Email!</h3>
+              <p className="text-gray-600 mb-6 text-lg">
+                We've sent a verification link to<br />
+                <strong className="text-gray-900">{invitation?.parent_email}</strong>
+              </p>
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-5 mb-6 text-left">
+                <p className="text-sm text-blue-900 font-semibold mb-3">Next Steps:</p>
+                <ol className="text-sm text-blue-800 space-y-2.5">
+                  <li className="flex items-start gap-3">
+                    <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">1</span>
+                    <span>Check your email inbox</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">2</span>
+                    <span>Click the verification link</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">3</span>
+                    <span>Return here to log in</span>
+                  </li>
+                </ol>
+              </div>
+              <p className="text-xs text-gray-500 mb-6">
+                Didn't receive the email? Check your spam folder or contact support.
+              </p>
+              <button
+                onClick={() => navigate('/login')}
+                className="w-full py-4 px-6 bg-gradient-to-r from-gray-900 to-gray-700 text-white rounded-xl font-semibold hover:from-gray-800 hover:to-gray-600 transition-all shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
+              >
+                Go to Login
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
           <Link to="/" className="inline-flex items-center space-x-2 group">

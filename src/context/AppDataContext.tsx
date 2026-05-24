@@ -14,17 +14,7 @@ import type {
   Notification,
   CategoryRatings,
 } from '../types';
-import {
-  mockBoardingHouses,
-  mockRooms,
-  mockBookings,
-  mockReviews,
-  mockMoveInVerifications,
-  mockReviewTokens,
-  mockRewards,
-  mockReviewFlags,
-  mockNotifications,
-} from '../data/mockData';
+// Mock data imports removed - using Supabase for real data
 import { storage, generateId, generateBookingId, generateReviewToken } from '../utils/helpers';
 
 interface AppDataContextType {
@@ -33,7 +23,7 @@ interface AppDataContextType {
   getBoardingHouse: (id: string) => BoardingHouse | undefined;
   getBoardingHousesByLandlord: (landlordId: string) => BoardingHouse[];
   createBoardingHouse: (data: CreateBoardingHouseData) => BoardingHouse;
-  
+
   // Rooms
   rooms: Room[];
   getRoom: (id: string) => Room | undefined;
@@ -41,7 +31,7 @@ interface AppDataContextType {
   getAvailableRooms: () => Room[];
   createRoom: (data: CreateRoomData) => Room;
   updateRoom: (roomId: string, data: UpdateRoomData) => Room | undefined;
-  
+
   // Bookings
   bookings: Booking[];
   getBooking: (id: string) => Booking | undefined;
@@ -52,17 +42,17 @@ interface AppDataContextType {
   confirmBooking: (bookingId: string) => void;
   confirmMoveIn: (data: ConfirmMoveInData) => void;
   completeBooking: (bookingId: string) => void;
-  
+
   // Move-In Verifications
   moveInVerifications: MoveInVerification[];
   getMoveInVerification: (bookingId: string) => MoveInVerification | undefined;
-  
+
   // Review Tokens
   reviewTokens: ReviewToken[];
   getReviewToken: (token: string) => ReviewToken | undefined;
   createReviewToken: (bookingId: string, studentId: string) => ReviewToken;
   validateReviewToken: (token: string) => { valid: boolean; error?: string };
-  
+
   // Reviews
   reviews: Review[];
   getReview: (id: string) => Review | undefined;
@@ -76,22 +66,22 @@ interface AppDataContextType {
   flagReview: (reviewId: string, landlordId: string, reason: string, flagType: string) => void;
   resolveFlag: (reviewId: string, resolution: 'approved' | 'removed', adminNotes?: string) => void;
   addLandlordResponse: (reviewId: string, response: string) => void;
-  
+
   // Review Flags
   reviewFlags: ReviewFlag[];
   getReviewFlags: (reviewId: string) => ReviewFlag[];
-  
+
   // Rewards
   rewards: Reward[];
   getRewardsByStudent: (studentId: string) => Reward[];
   createReward: (reviewId: string, studentId: string) => Reward;
-  
+
   // Notifications
   notifications: Notification[];
   getNotificationsByUser: (userId: string) => Notification[];
   markNotificationRead: (notificationId: string) => void;
   addNotification: (data: Omit<Notification, 'id' | 'createdAt' | 'isRead'>) => void;
-  
+
   // Document Verification
   approveDocument?: (userId: string, userRole: 'student' | 'landlord') => Promise<void>;
   rejectDocument?: (userId: string, userRole: 'student' | 'landlord', reason: string) => Promise<void>;
@@ -183,31 +173,31 @@ const STORAGE_KEYS = {
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [boardingHouses, setBoardingHouses] = useState<BoardingHouse[]>(() =>
-    storage.get(STORAGE_KEYS.boardingHouses, mockBoardingHouses)
+    storage.get(STORAGE_KEYS.boardingHouses, [])
   );
   const [rooms, setRooms] = useState<Room[]>(() =>
-    storage.get(STORAGE_KEYS.rooms, mockRooms)
+    storage.get(STORAGE_KEYS.rooms, [])
   );
   const [bookings, setBookings] = useState<Booking[]>(() =>
-    storage.get(STORAGE_KEYS.bookings, mockBookings)
+    storage.get(STORAGE_KEYS.bookings, [])
   );
   const [moveInVerifications, setMoveInVerifications] = useState<MoveInVerification[]>(() =>
-    storage.get(STORAGE_KEYS.moveInVerifications, mockMoveInVerifications)
+    storage.get(STORAGE_KEYS.moveInVerifications, [])
   );
   const [reviewTokens, setReviewTokens] = useState<ReviewToken[]>(() =>
-    storage.get(STORAGE_KEYS.reviewTokens, mockReviewTokens)
+    storage.get(STORAGE_KEYS.reviewTokens, [])
   );
   const [reviews, setReviews] = useState<Review[]>(() =>
-    storage.get(STORAGE_KEYS.reviews, mockReviews)
+    storage.get(STORAGE_KEYS.reviews, [])
   );
   const [reviewFlags, setReviewFlags] = useState<ReviewFlag[]>(() =>
-    storage.get(STORAGE_KEYS.reviewFlags, mockReviewFlags)
+    storage.get(STORAGE_KEYS.reviewFlags, [])
   );
   const [rewards, setRewards] = useState<Reward[]>(() =>
-    storage.get(STORAGE_KEYS.rewards, mockRewards)
+    storage.get(STORAGE_KEYS.rewards, [])
   );
   const [notifications, setNotifications] = useState<Notification[]>(() =>
-    storage.get(STORAGE_KEYS.notifications, mockNotifications)
+    storage.get(STORAGE_KEYS.notifications, [])
   );
 
   // Persist to localStorage
@@ -296,12 +286,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       createdAt: new Date().toISOString(),
     };
     setBookings(prev => [...prev, newBooking]);
-    
+
     // Mark room as unavailable
     setRooms(prev => prev.map(r =>
       r.id === data.roomId ? { ...r, isAvailable: false } : r
     ));
-    
+
     return newBooking;
   }, [bookings]);
 
@@ -320,7 +310,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       createdAt: new Date().toISOString(),
     };
     setMoveInVerifications(prev => [...prev, verification]);
-    
+
     setBookings(prev => prev.map(b =>
       b.id === data.bookingId
         ? { ...b, status: 'active', moveInConfirmedAt: new Date().toISOString() }
@@ -415,24 +405,24 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const validateReviewToken = useCallback((token: string): { valid: boolean; error?: string } => {
     const reviewToken = reviewTokens.find(t => t.token === token);
-    
+
     if (!reviewToken) {
       return { valid: false, error: 'Invalid token. This review link is not valid.' };
     }
-    
+
     const booking = bookings.find(b => b.id === reviewToken.bookingId);
     if (!booking || booking.status !== 'completed') {
       return { valid: false, error: 'This booking is not completed yet.' };
     }
-    
+
     if (reviewToken.isUsed) {
       return { valid: false, error: 'This review link has already been used.' };
     }
-    
+
     if (new Date(reviewToken.expiresAt) < new Date()) {
       return { valid: false, error: 'This review link has expired.' };
     }
-    
+
     return { valid: true };
   }, [reviewTokens, bookings]);
 
@@ -452,7 +442,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const submitReview = useCallback((data: SubmitReviewData): Review => {
     const booking = bookings.find(b => b.id === data.bookingId);
     const moveInDate = booking ? new Date(booking.moveInDate) : new Date();
-    
+
     const newReview: Review = {
       id: `review-${generateId()}`,
       ...data,
@@ -500,7 +490,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       // Update room and boarding house ratings
       const roomReviews = [...reviews.filter(r => r.roomId === review.roomId && r.status === 'published'), review];
       const avgRating = roomReviews.reduce((sum, r) => sum + r.overallRating, 0) / roomReviews.length;
-      
+
       setRooms(prev => prev.map(r =>
         r.id === review.roomId
           ? { ...r, rating: Math.round(avgRating * 10) / 10, totalReviews: roomReviews.length }
@@ -543,11 +533,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     setReviews(prev => prev.map(r =>
       r.id === reviewId
         ? {
-            ...r,
-            status: resolution === 'approved' ? 'published' : 'removed',
-            adminNotes,
-            publishedAt: resolution === 'approved' ? new Date().toISOString() : undefined,
-          }
+          ...r,
+          status: resolution === 'approved' ? 'published' : 'removed',
+          adminNotes,
+          publishedAt: resolution === 'approved' ? new Date().toISOString() : undefined,
+        }
         : r
     ));
 

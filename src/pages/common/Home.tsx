@@ -17,16 +17,8 @@ const Home = () => {
     minPrice: '',
     maxPrice: '',
     availability: 'all',
-    accreditation: 'all',
   });
   const [filteredRooms, setFilteredRooms] = useState(rooms);
-
-  const accreditationMap = new Map(
-    rooms.map((room, index) => [
-      room.id,
-      index < 4 ? ['UP', 'DLSU', 'UST', 'PUP'][index % 4] : null,
-    ])
-  );
 
   useEffect(() => {
     let filtered = rooms;
@@ -35,8 +27,8 @@ const Home = () => {
       const locationLower = searchData.location.toLowerCase();
       filtered = filtered.filter(room => {
         const bh = boardingHouses.find(b => b.id === room.boardingHouseId);
-        return bh?.city.toLowerCase().includes(locationLower) || 
-               bh?.name.toLowerCase().includes(locationLower);
+        return bh?.city.toLowerCase().includes(locationLower) ||
+          bh?.name.toLowerCase().includes(locationLower);
       });
     }
 
@@ -48,13 +40,6 @@ const Home = () => {
       filtered = filtered.filter(room =>
         filters.availability === 'available' ? room.isAvailable : !room.isAvailable
       );
-    }
-
-    if (filters.accreditation !== 'all') {
-      filtered = filtered.filter((room) => {
-        const isAccredited = Boolean(accreditationMap.get(room.id));
-        return filters.accreditation === 'accredited' ? isAccredited : !isAccredited;
-      });
     }
 
     if (filters.minPrice) {
@@ -74,14 +59,14 @@ const Home = () => {
       const date = new Date(start);
       return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     }
-    
+
     const startDate = new Date(start);
     const endDate = new Date(end);
     const startMonth = startDate.toLocaleDateString('en-US', { month: 'short' });
     const endMonth = endDate.toLocaleDateString('en-US', { month: 'short' });
     const startDay = startDate.getDate();
     const endDay = endDate.getDate();
-    
+
     if (startMonth === endMonth) {
       return `${startMonth} ${startDay}-${endDay}`;
     }
@@ -98,8 +83,6 @@ const Home = () => {
     const bh = boardingHouses.find(b => b.id === room.boardingHouseId);
     return { ...room, boardingHouse: bh };
   };
-
-  const getSampleAccreditationAbbreviation = (roomId: string) => accreditationMap.get(roomId) || null;
 
   return (
     <div className="min-h-screen bg-white">
@@ -185,11 +168,11 @@ const Home = () => {
                   Your Perfect Space Awaits.
                 </h1>
                 <p className="text-sm md:text-base text-white/90 leading-relaxed mb-4">
-                  Discover Premium Boarding Houses: Your Ultimate Long-Term Living Destination, 
+                  Discover Premium Boarding Houses: Your Ultimate Long-Term Living Destination,
                   Where Comfort Meets Affordability.
                 </p>
               </div>
-              
+
               <button
                 onClick={() => { window.scrollTo({ top: window.innerHeight, behavior: 'smooth' }); }}
                 className="group px-6 py-3 bg-white/90 text-gray-900 rounded-full font-semibold text-sm hover:bg-white transition-all duration-300 flex items-center space-x-2 shadow-xl hover:shadow-2xl transform hover:scale-105"
@@ -199,7 +182,7 @@ const Home = () => {
               </button>
             </div>
           </div>
-          
+
           {/* Right Side - Preview Card at Bottom Right */}
           <div className="absolute bottom-8 right-4 sm:right-8 hidden lg:block">
             <div className="bg-white/20 backdrop-blur-2xl rounded-2xl overflow-hidden shadow-2xl w-80 transform hover:scale-105 transition-transform duration-300 border border-white/30">
@@ -212,7 +195,7 @@ const Home = () => {
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
                 <div className="absolute top-4 right-4 w-12 h-12 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center cursor-pointer hover:scale-110 transition-transform">
                   <svg className="w-5 h-5 text-gray-900" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/>
+                    <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
                   </svg>
                 </div>
                 <div className="absolute bottom-4 left-4 right-4">
@@ -229,7 +212,7 @@ const Home = () => {
                   </button>
                 </div>
                 <p className="text-white/90 text-sm leading-relaxed">
-                  Experience comfort in our carefully selected boarding houses. 
+                  Experience comfort in our carefully selected boarding houses.
                   Perfect for your long-term stay needs.
                 </p>
               </div>
@@ -291,22 +274,11 @@ const Home = () => {
               <option value="available">Available only</option>
               <option value="unavailable">Unavailable only</option>
             </select>
-
-            <select
-              value={filters.accreditation}
-              onChange={(e) => setFilters({ ...filters, accreditation: e.target.value })}
-              className="px-3 py-2 rounded-lg border border-gray-300 text-sm"
-            >
-              <option value="all">All accreditation</option>
-              <option value="accredited">Accredited only</option>
-              <option value="non-accredited">Non-accredited only</option>
-            </select>
           </div>
-          
+
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
             {filteredRooms.map((room) => {
               const roomData = getRoomWithBH(room);
-              const schoolAbbreviation = getSampleAccreditationAbbreviation(room.id);
               return (
                 <Link
                   to={`/room/${room.id}`}
@@ -321,18 +293,13 @@ const Home = () => {
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       loading="lazy"
                     />
-                    <button 
+                    <button
                       className="absolute top-3 right-3 p-2 hover:scale-110 transition-transform"
                       aria-label="Add to favorites"
                       onClick={(e) => e.preventDefault()}
                     >
                       <Heart className="w-5 h-5 text-white fill-black/20 hover:fill-red-500 stroke-white hover:stroke-red-500 transition-colors" />
                     </button>
-                    {schoolAbbreviation && (
-                      <span className="absolute top-3 left-3 px-2 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-semibold">
-                        Accredited • {schoolAbbreviation}
-                      </span>
-                    )}
                     {!room.isAvailable && (
                       <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
                         <span className="text-white font-semibold">Not Available</span>

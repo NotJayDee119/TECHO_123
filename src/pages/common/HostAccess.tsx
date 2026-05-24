@@ -1,14 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, Building2, Lock, Mail, Phone, ShieldCheck, UserPlus, Upload, FileText, Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, Building2, Mail, ShieldCheck, Upload, FileText, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context';
 
 const HostAccess = () => {
   const navigate = useNavigate();
-  const { login, logout, registerLandlord, getAllUsers, isLoading } = useAuth();
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const { logout, registerLandlord } = useAuth();
   const [error, setError] = useState('');
-  const [loginData, setLoginData] = useState({ identifier: '', password: '' });
   const [signUpData, setSignUpData] = useState({
     firstName: '',
     lastName: '',
@@ -21,6 +19,7 @@ const HostAccess = () => {
   const [propertyDocument, setPropertyDocument] = useState<File | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showEmailVerification, setShowEmailVerification] = useState(false);
+  const [isSigningUp, setIsSigningUp] = useState(false);
 
   const steps = useMemo(() => [
     '1. Create account with email/phone',
@@ -43,67 +42,20 @@ const HostAccess = () => {
     }
   };
 
-  const resolveEmailFromIdentifier = async (identifier: string) => {
-    if (identifier.includes('@')) return identifier.toLowerCase();
-    const normalized = identifier.replace(/\s+/g, '').trim();
-    const users = await getAllUsers();
-    const match = users.find((u) => (u.phone || '').replace(/\s+/g, '') === normalized);
-    return match?.email || '';
-  };
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    const email = await resolveEmailFromIdentifier(loginData.identifier);
-    if (!email) {
-      setError('No account found for that email/number.');
-      return;
-    }
-
-    // Attempt login first
-    const result = await login(email, loginData.password);
-    if (!result.success) {
-      setError(result.error || 'Unable to sign in');
-      return;
-    }
-
-    // After successful login, check if user is landlord
-    const users = await getAllUsers();
-    const account = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
-    
-    if (!account) {
-      setError('Account not found. Please contact support.');
-      await logout();
-      return;
-    }
-
-    if (account.role !== 'landlord') {
-      setError('This login is for landlord accounts only. Please use the regular login page.');
-      await logout();
-      return;
-    }
-
-    // Check verification status and redirect accordingly
-    if (!account.isVerified) {
-      navigate('/verify-host-id');
-      return;
-    }
-
-    navigate('/dashboard/landlord');
-  };
-
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setIsSigningUp(true);
 
     if (signUpData.password !== signUpData.confirmPassword) {
       setError('Passwords do not match.');
+      setIsSigningUp(false);
       return;
     }
 
     if (signUpData.phone.length !== 11) {
       setError('Phone number must be exactly 11 digits.');
+      setIsSigningUp(false);
       return;
     }
 
@@ -117,11 +69,23 @@ const HostAccess = () => {
       propertyDocument: propertyDocument || undefined,
     });
 
+    console.log('Registration result:', result); // Debug log
+
     if (!result.success) {
+      console.error('Registration failed:', result.error); // Debug log
       setError(result.error || 'Unable to create landlord account');
+      setIsSigningUp(false);
       return;
     }
 
+    console.log('Registration successful, logging out...'); // Debug log
+
+    // Log out immediately to prevent auto-login before email verification
+    await logout();
+
+    console.log('Showing email verification popup...'); // Debug log
+
+    setIsSigningUp(false);
     // Show email verification popup
     setShowEmailVerification(true);
   };
@@ -130,22 +94,32 @@ const HostAccess = () => {
     <div className="min-h-screen bg-gray-50 pt-24 pb-12 px-4">
       {/* Email Verification Popup */}
       {showEmailVerification && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 animate-fade-in">
+        <div className="fixed inset-0 bg-white/30 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-backdrop-fade">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 animate-slide-up border border-gray-100">
             <div className="text-center">
-              <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
-                <Mail className="w-8 h-8 text-green-600" />
+              <div className="mx-auto w-20 h-20 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center mb-6 shadow-lg">
+                <Mail className="w-10 h-10 text-white" />
               </div>
-              <h3 className="text-2xl font-bold text-gray-900 mb-2">Check Your Email!</h3>
-              <p className="text-gray-600 mb-6">
-                We've sent a verification link to <strong className="text-gray-900">{signUpData.email}</strong>
+              <h3 className="text-3xl font-bold text-gray-900 mb-3">Check Your Email!</h3>
+              <p className="text-gray-600 mb-6 text-lg">
+                We've sent a verification link to<br />
+                <strong className="text-gray-900">{signUpData.email}</strong>
               </p>
-              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6 text-left">
-                <p className="text-sm text-blue-900 font-medium mb-2">Next Steps:</p>
-                <ol className="text-sm text-blue-800 space-y-2 list-decimal list-inside">
-                  <li>Check your email inbox</li>
-                  <li>Click the verification link</li>
-                  <li>Return here to log in</li>
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-5 mb-6 text-left">
+                <p className="text-sm text-blue-900 font-semibold mb-3">Next Steps:</p>
+                <ol className="text-sm text-blue-800 space-y-2.5">
+                  <li className="flex items-start gap-3">
+                    <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">1</span>
+                    <span>Check your email inbox</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">2</span>
+                    <span>Click the verification link</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">3</span>
+                    <span>Return here to log in</span>
+                  </li>
                 </ol>
               </div>
               <p className="text-xs text-gray-500 mb-6">
@@ -153,7 +127,7 @@ const HostAccess = () => {
               </p>
               <button
                 onClick={() => navigate('/login')}
-                className="w-full py-3 px-4 bg-gray-900 text-white rounded-xl font-semibold hover:bg-gray-800 transition-colors"
+                className="w-full py-4 px-6 bg-gradient-to-r from-gray-900 to-gray-700 text-white rounded-xl font-semibold hover:from-gray-800 hover:to-gray-600 transition-all shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
               >
                 Go to Login
               </button>
@@ -182,27 +156,14 @@ const HostAccess = () => {
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
-          <div className="flex gap-2 mb-6">
-            <button
-              type="button"
-              onClick={() => setMode('login')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                mode === 'login' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700'
-              }`}
-            >
-              <Phone className="w-4 h-4 inline mr-2" />
-              Login
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('signup')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                mode === 'signup' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700'
-              }`}
-            >
-              <UserPlus className="w-4 h-4 inline mr-2" />
-              Signup
-            </button>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">Create landlord account</h2>
+              <p className="text-sm text-gray-600">
+                Already have an account?{' '}
+                <Link to="/login" className="font-medium text-gray-900 hover:underline">Sign in</Link>
+              </p>
+            </div>
           </div>
 
           {error && (
@@ -212,46 +173,7 @@ const HostAccess = () => {
             </div>
           )}
 
-          {mode === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Email or mobile number</label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    required
-                    value={loginData.identifier}
-                    onChange={(e) => setLoginData({ ...loginData, identifier: e.target.value })}
-                    className="w-full rounded-lg border border-gray-300 pl-10 pr-3 py-2"
-                    placeholder="name@email.com or 09xxxxxxxxx"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input
-                    type="password"
-                    required
-                    value={loginData.password}
-                    onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
-                    className="w-full rounded-lg border border-gray-300 pl-10 pr-3 py-2"
-                    placeholder="Enter your password"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-2.5 rounded-lg bg-gray-900 text-white font-medium hover:bg-gray-800 disabled:opacity-50"
-              >
-                {isLoading ? 'Signing in...' : 'Login'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleSignup} className="space-y-4">
+          <form onSubmit={handleSignup} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">First name</label>
@@ -423,13 +345,18 @@ const HostAccess = () => {
               </div>
               <button
                 type="submit"
-                disabled={isLoading}
-                className="w-full py-2.5 rounded-lg bg-gray-900 text-white font-medium hover:bg-gray-800 disabled:opacity-50"
+                disabled={isSigningUp}
+                className="w-full py-2.5 rounded-lg bg-gray-900 text-white font-medium hover:bg-gray-800 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
               >
-                {isLoading ? 'Creating account...' : 'Create landlord account'}
+                {isSigningUp && (
+                  <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                )}
+                {isSigningUp ? 'Creating account...' : 'Create landlord account'}
               </button>
-            </form>
-          )}
+          </form>
 
           <div className="mt-6 p-3 rounded-lg bg-blue-50 border border-blue-100 text-sm text-blue-800 flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 mt-0.5" />

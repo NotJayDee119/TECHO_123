@@ -6,7 +6,7 @@ import { useAuth } from '../../context';
 
 const RegisterLandlord = () => {
   const navigate = useNavigate();
-  const { registerLandlord, logout, isLoading } = useAuth();
+  const { registerLandlord, logout } = useAuth();
   const [formData, setFormData] = useState({
     firstName: '', lastName: '', email: '', phone: '', password: '', confirmPassword: '',
   });
@@ -15,6 +15,7 @@ const RegisterLandlord = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [showEmailVerification, setShowEmailVerification] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleBusinessPermitUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -33,8 +34,18 @@ const RegisterLandlord = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (formData.password !== formData.confirmPassword) { setError('Passwords do not match'); return; }
-    if (formData.phone.length !== 11) { setError('Phone number must be exactly 11 digits'); return; }
+    setIsSubmitting(true);
+    
+    if (formData.password !== formData.confirmPassword) { 
+      setError('Passwords do not match'); 
+      setIsSubmitting(false);
+      return; 
+    }
+    if (formData.phone.length !== 11) { 
+      setError('Phone number must be exactly 11 digits'); 
+      setIsSubmitting(false);
+      return; 
+    }
 
     const result = await registerLandlord({
       firstName: formData.firstName, lastName: formData.lastName,
@@ -47,32 +58,46 @@ const RegisterLandlord = () => {
       // Log out immediately to prevent auto-login before email verification
       await logout();
       
+      setIsSubmitting(false);
       // Show email verification popup
       setShowEmailVerification(true);
     }
-    else { setError(result.error || 'Registration failed'); }
+    else { 
+      setError(result.error || 'Registration failed'); 
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center py-12 px-4 pt-24">
       {/* Email Verification Popup */}
       {showEmailVerification && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 animate-fade-in">
+        <div className="fixed inset-0 bg-white/30 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-backdrop-fade">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 animate-slide-up border border-gray-100">
             <div className="text-center">
-              <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
-                <Mail className="w-8 h-8 text-green-600" />
+              <div className="mx-auto w-20 h-20 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center mb-6 shadow-lg">
+                <Mail className="w-10 h-10 text-white" />
               </div>
-              <h3 className="text-2xl font-bold text-gray-900 mb-2">Check Your Email!</h3>
-              <p className="text-gray-600 mb-6">
-                We've sent a verification link to <strong className="text-gray-900">{formData.email}</strong>
+              <h3 className="text-3xl font-bold text-gray-900 mb-3">Check Your Email!</h3>
+              <p className="text-gray-600 mb-6 text-lg">
+                We've sent a verification link to<br />
+                <strong className="text-gray-900">{formData.email}</strong>
               </p>
-              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6 text-left">
-                <p className="text-sm text-blue-900 font-medium mb-2">Next Steps:</p>
-                <ol className="text-sm text-blue-800 space-y-2 list-decimal list-inside">
-                  <li>Check your email inbox</li>
-                  <li>Click the verification link</li>
-                  <li>Return here to log in</li>
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-5 mb-6 text-left">
+                <p className="text-sm text-blue-900 font-semibold mb-3">Next Steps:</p>
+                <ol className="text-sm text-blue-800 space-y-2.5">
+                  <li className="flex items-start gap-3">
+                    <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">1</span>
+                    <span>Check your email inbox</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">2</span>
+                    <span>Click the verification link</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">3</span>
+                    <span>Return here to log in</span>
+                  </li>
                 </ol>
               </div>
               <p className="text-xs text-gray-500 mb-6">
@@ -80,7 +105,7 @@ const RegisterLandlord = () => {
               </p>
               <button
                 onClick={() => navigate('/login')}
-                className="w-full py-3 px-4 bg-gray-900 text-white rounded-xl font-semibold hover:bg-gray-800 transition-colors"
+                className="w-full py-4 px-6 bg-gradient-to-r from-gray-900 to-gray-700 text-white rounded-xl font-semibold hover:from-gray-800 hover:to-gray-600 transition-all shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
               >
                 Go to Login
               </button>
@@ -265,9 +290,16 @@ const RegisterLandlord = () => {
               </div>
             </div>
 
-            <button type="submit" disabled={isLoading}
-              className="w-full py-3 px-4 bg-gray-900 text-white rounded-xl font-semibold hover:bg-gray-800 disabled:opacity-50">
-              {isLoading ? 'Creating Account...' : 'Create Host Account'}
+            <button type="submit" disabled={isSubmitting}
+              className="w-full py-3 px-4 bg-gray-900 text-white rounded-xl font-semibold hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2">
+              {isSubmitting ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  Creating Account...
+                </>
+              ) : (
+                'Create Host Account'
+              )}
             </button>
           </form>
 

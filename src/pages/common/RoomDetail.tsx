@@ -71,50 +71,7 @@ const RoomDetail = () => {
   const [reservationPaymentReference, setReservationPaymentReference] = useState('');
   const [reservationSuccessMessage, setReservationSuccessMessage] = useState('');
 
-  const sampleReview = room
-    ? {
-        id: `sample-${room.id}`,
-        bookingId: 'sample-booking',
-        studentId: 'sample-student',
-        roomId: room.id,
-        boardingHouseId: boardingHouse?.id || '',
-        stayLocation: boardingHouse?.city || 'Manila',
-        overallRating: 5,
-        categoryRatings: {
-          safety: 5,
-          cleanliness: 5,
-          noiseLevel: 4,
-          internetQuality: 4,
-          landlordBehavior: 5,
-          security: 5,
-          maintenance: 4,
-          value: 5,
-        },
-        categoryComments: {
-          safety: 'I feel safe even when returning late because the area is well-lit.',
-          cleanliness: 'Common areas and hallways are cleaned regularly every week.',
-          noiseLevel: 'Noise is manageable; occasional traffic sounds in the evening.',
-          internetQuality: 'Connection is stable for online classes and streaming.',
-          landlordBehavior: 'Landlord responds politely and resolves concerns quickly.',
-          security: 'CCTV and gate monitoring make the place feel secure.',
-          maintenance: 'Minor issues are fixed in a day or two after reporting.',
-          value: 'Monthly rent is fair for the location and amenities provided.',
-        },
-        writtenReview:
-          'Great overall stay. The room is comfortable, secure, and close to daily student needs. I would recommend this place to other students looking for a reliable boarding house.',
-        photos: [room.photos[0] || boardingHouse?.photos[0] || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800'],
-        status: 'published' as const,
-        reviewToken: 'sample-token',
-        tokenExpiresAt: new Date().toISOString(),
-        stayMonth: 'June',
-        stayYear: 2026,
-        createdAt: new Date().toISOString(),
-        verifiedTenant: true,
-        landlordResponse: undefined,
-      }
-    : null;
-
-  const displayedReviews = reviews.length > 0 ? reviews : sampleReview ? [sampleReview] : [];
+  const displayedReviews = reviews;
   const selectedReview = displayedReviews.find((review) => review.id === selectedReviewId) || null;
   const reviewCountForSummary = displayedReviews.length;
   const averageOverallRating = reviewCountForSummary > 0
@@ -361,11 +318,6 @@ const RoomDetail = () => {
               <h2 className="text-xl font-bold text-gray-900 mb-4">
                 Reviews ({displayedReviews.length})
               </h2>
-              {reviews.length === 0 && sampleReview && (
-                <p className="text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 mb-4">
-                  Showing a sample review preview for this room.
-                </p>
-              )}
               {displayedReviews.length > 0 ? (
                 <div className="space-y-6">
                   {displayedReviews.map((review) => (

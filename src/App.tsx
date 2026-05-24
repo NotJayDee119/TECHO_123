@@ -43,6 +43,8 @@ const LandlordReviewsPage = lazy(() => import('./pages/landlord/LandlordReviewsP
 // Lazy load admin pages
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const DocumentVerification = lazy(() => import('./pages/admin/DocumentVerification'));
+const AdminStudentsPage = lazy(() => import('./pages/admin/AdminStudentsPage'));
+const AdminLandlordsPage = lazy(() => import('./pages/admin/AdminLandlordsPage'));
 
 // Loading component
 const PageLoader = () => (
@@ -221,6 +223,22 @@ function App() {
                     element={
                       <ProtectedRoute allowedRoles={['admin']}>
                         <DocumentVerification />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/dashboard/admin/students"
+                    element={
+                      <ProtectedRoute allowedRoles={['admin']}>
+                        <AdminStudentsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/dashboard/admin/landlords"
+                    element={
+                      <ProtectedRoute allowedRoles={['admin']}>
+                        <AdminLandlordsPage />
                       </ProtectedRoute>
                     }
                   />

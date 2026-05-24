@@ -1,4 +1,5 @@
 // Booking Confirmation Page
+import { useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth, useAppData } from '../../context';
 import { CheckCircle, Calendar, MapPin, Building2, ArrowRight, Clock } from 'lucide-react';
@@ -8,12 +9,22 @@ const BookingConfirmation = () => {
   const { bookingId } = useParams();
   const { getStudents } = useAuth();
   const { getBooking, getBoardingHouse, getRoom } = useAppData();
+  const [student, setStudent] = useState<any>(null);
 
   const booking = getBooking(bookingId || '');
   const boardingHouse = booking ? getBoardingHouse(booking.boardingHouseId) : null;
   const room = booking ? getRoom(booking.roomId) : null;
-  const students = getStudents();
-  const student = booking ? students.find(s => s.id === booking.studentId) : null;
+
+  useEffect(() => {
+    const loadStudent = async () => {
+      if (booking) {
+        const students = await getStudents();
+        const foundStudent = students.find((s: any) => s.id === booking.studentId);
+        setStudent(foundStudent);
+      }
+    };
+    loadStudent();
+  }, [booking, getStudents]);
 
   if (!booking || !boardingHouse || !room) {
     return (

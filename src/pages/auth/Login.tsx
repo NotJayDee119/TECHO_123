@@ -7,9 +7,9 @@ import { supabase } from '../../lib/supabase';
 
 const Login = () => {
   const navigate = useNavigate();
-  const { login, isLoading, user } = useAuth();
+  const { login, isLoading, user, getAllUsers } = useAuth();
   const [formData, setFormData] = useState({
-    email: '',
+    identifier: '',
     password: '',
   });
   const [showPassword, setShowPassword] = useState(false);
@@ -17,10 +17,15 @@ const Login = () => {
   const [isEmailNotVerified, setIsEmailNotVerified] = useState(false);
   const [resendingEmail, setResendingEmail] = useState(false);
   const [emailResent, setEmailResent] = useState(false);
+  const [resolvedEmail, setResolvedEmail] = useState('');
 
   // Redirect to dashboard if user is already logged in
   useEffect(() => {
     if (user && !isLoading) {
+      if (user.role === 'landlord' && !user.isVerified) {
+        navigate('/verify-host-id');
+        return;
+      }
       navigate(getDashboardPath(user.role));
     }
   }, [user, isLoading, navigate]);
@@ -40,13 +45,30 @@ const Login = () => {
     }
   };
 
+  const resolveEmailFromIdentifier = async (identifier: string) => {
+    const trimmed = identifier.trim();
+    if (!trimmed) return '';
+    if (trimmed.includes('@')) return trimmed.toLowerCase();
+    const normalized = trimmed.replace(/\D/g, '');
+    const users = await getAllUsers();
+    const match = users.find((u) => (u.phone || '').replace(/\D/g, '') === normalized);
+    return match?.email || '';
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsEmailNotVerified(false);
     setEmailResent(false);
 
-    const result = await login(formData.email, formData.password);
+    const email = await resolveEmailFromIdentifier(formData.identifier);
+    if (!email) {
+      setError('No account found for that email/number.');
+      return;
+    }
+
+    setResolvedEmail(email);
+    const result = await login(email, formData.password);
     
     if (!result.success) {
       setError(result.error || 'Invalid email or password');
@@ -63,9 +85,17 @@ const Login = () => {
     setEmailResent(false);
     
     try {
+      const email = await resolveEmailFromIdentifier(formData.identifier);
+      if (!email) {
+        setError('Enter the email address used to sign up so we can resend the verification link.');
+        setResendingEmail(false);
+        return;
+      }
+
+      setResolvedEmail(email);
       const { error } = await supabase.auth.resend({
         type: 'signup',
-        email: formData.email,
+        email,
       });
 
       if (error) {
@@ -170,7 +200,7 @@ const Login = () => {
                 <Mail className="w-5 h-5 flex-shrink-0 mt-0.5" />
                 <div>
                   <p className="font-medium">Verification Email Sent!</p>
-                  <p className="text-sm mt-1">Check your inbox at <strong>{formData.email}</strong> and click the verification link.</p>
+                  <p className="text-sm mt-1">Check your inbox at <strong>{resolvedEmail || formData.identifier}</strong> and click the verification link.</p>
                 </div>
               </div>
             )}
@@ -178,19 +208,19 @@ const Login = () => {
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Email */}
               <div>
-                <label htmlFor="email" className="block text-sm font-semibold text-gray-700 mb-2">
-                  Email Address
+                <label htmlFor="identifier" className="block text-sm font-semibold text-gray-700 mb-2">
+                  Email or mobile number
                 </label>
                 <div className="relative group">
                   <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-gray-900 transition-colors" />
                   <input
-                    id="email"
-                    type="email"
+                    id="identifier"
+                    type="text"
                     required
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    value={formData.identifier}
+                    onChange={(e) => setFormData({ ...formData, identifier: e.target.value })}
                     className="w-full pl-12 pr-4 py-3.5 border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent transition-all bg-gray-50 focus:bg-white"
-                    placeholder="you@example.com"
+                    placeholder="you@example.com or 09xxxxxxxxx"
                   />
                 </div>
               </div>

@@ -1,9 +1,8 @@
 // Authentication and User Context for SharedSpace Platform
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
-import type { User, ParentUser, StudentUser, LandlordUser, AdminUser } from '../types';
+import type { User, ParentUser, StudentUser, LandlordUser } from '../types';
 import { supabase } from '../lib/supabase';
-import { generateId } from '../utils/helpers';
 
 interface AuthContextType {
   user: User | null;
@@ -92,14 +91,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadUserProfile = async (userId: string) => {
     try {
+      // Select only the columns we know exist in the users table
       const { data, error } = await supabase
         .from('users')
-        .select('*')
+        .select('id, email, first_name, last_name, phone, role, is_verified, created_at')
         .eq('id', userId)
         .single();
 
       if (error) {
         console.error('Error loading user profile:', error);
+        console.error('Error details:', JSON.stringify(error, null, 2));
+        
         // If user profile doesn't exist, sign out
         if (error.code === 'PGRST116') {
           console.error('User profile not found in database. Please contact support.');
@@ -108,7 +110,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setIsLoading(false);
           return;
         }
-        throw error;
+        
+        // For other errors, still sign out to prevent infinite loops
+        console.error('Signing out due to profile load error');
+        await supabase.auth.signOut();
+        setUser(null);
+        setIsLoading(false);
+        return;
       }
 
       if (data) {
@@ -124,22 +132,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           isVerified: data.is_verified || false,
         };
 
-        // Add role-specific fields
-        if (data.role === 'student') {
-          (userProfile as StudentUser).linkedParentId = data.linked_parent_id;
-          (userProfile as StudentUser).identityVerificationStatus = data.identity_verification_status || 'pending';
-          (userProfile as StudentUser).governmentIdType = data.government_id_type;
-          (userProfile as StudentUser).governmentIdPhoto = data.government_id_photo;
-        } else if (data.role === 'parent') {
-          (userProfile as ParentUser).linkedStudentIds = data.linked_student_ids || [];
-        } else if (data.role === 'landlord') {
-          (userProfile as LandlordUser).boardingHouseIds = data.boarding_house_ids || [];
-          (userProfile as LandlordUser).identityVerificationStatus = data.identity_verification_status || 'pending';
-          (userProfile as LandlordUser).propertyDocumentType = data.property_document_type;
-          (userProfile as LandlordUser).propertyDocumentPhoto = data.property_document_photo;
-          (userProfile as LandlordUser).businessPermitPhoto = data.business_permit_photo;
-          (userProfile as LandlordUser).addressProofPhoto = data.address_proof_photo;
-        }
+        // Note: Role-specific fields are stored in separate profile tables
+        // (student_profiles, parent_profiles, landlord_profiles)
+        // and are not loaded here to keep the users table clean
 
         setUser(userProfile);
       }
@@ -178,7 +173,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
     setIsLoading(true);
-    
+
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
@@ -196,9 +191,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Email not verified
           await supabase.auth.signOut();
           setIsLoading(false);
-          return { 
-            success: false, 
-            error: 'Please verify your email address. Check your inbox for the verification link.' 
+          return {
+            success: false,
+            error: 'Please verify your email address. Check your inbox for the verification link.'
           };
         }
 
@@ -243,7 +238,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { success: false, error: 'Failed to create account' };
       }
 
-      // Create user profile
+      // Create user profile (without linked_student_ids - that goes in parent_profiles)
       const { error: profileError } = await supabase
         .from('users')
         .insert({
@@ -254,7 +249,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           phone: data.phone,
           role: 'parent',
           is_verified: true,
-          linked_student_ids: [],
           created_at: new Date().toISOString(),
         });
 
@@ -319,7 +313,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { success: false, error: 'Failed to create account' };
       }
 
-      // Create user profile
+      // Create user profile (without verification fields - those go in student_profiles)
       const { error: profileError } = await supabase
         .from('users')
         .insert({
@@ -330,8 +324,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           phone: data.phone,
           role: 'student',
           is_verified: false,
-          linked_parent_id: data.parentId || null,
-          identity_verification_status: 'pending',
           created_at: new Date().toISOString(),
         });
 
@@ -401,51 +393,61 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       let businessPermitUrl = '';
       let propertyDocumentUrl = '';
 
-      // Upload business permit if provided
+      // Upload business permit if provided (don't fail registration if upload fails)
       if (data.businessPermit) {
-        const fileExt = data.businessPermit.name.split('.').pop();
-        const fileName = `${authData.user.id}/business-permit-${Date.now()}.${fileExt}`;
-        
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from('landlord-documents')
-          .upload(fileName, data.businessPermit);
+        try {
+          const fileExt = data.businessPermit.name.split('.').pop();
+          const fileName = `${authData.user.id}/business-permit-${Date.now()}.${fileExt}`;
 
-        if (uploadError) {
-          console.error('Business permit upload error:', uploadError);
-          return { success: false, error: 'Failed to upload business permit' };
+          const { error: uploadError } = await supabase.storage
+            .from('landlord-documents')
+            .upload(fileName, data.businessPermit);
+
+          if (uploadError) {
+            console.error('Business permit upload error:', uploadError);
+            // Don't fail registration, just skip the upload
+          } else {
+            // Get public URL
+            const { data: urlData } = supabase.storage
+              .from('landlord-documents')
+              .getPublicUrl(fileName);
+
+            businessPermitUrl = urlData.publicUrl;
+          }
+        } catch (uploadErr) {
+          console.error('Business permit upload exception:', uploadErr);
+          // Continue registration without document
         }
-
-        // Get public URL
-        const { data: urlData } = supabase.storage
-          .from('landlord-documents')
-          .getPublicUrl(fileName);
-        
-        businessPermitUrl = urlData.publicUrl;
       }
 
-      // Upload property document if provided
+      // Upload property document if provided (don't fail registration if upload fails)
       if (data.propertyDocument) {
-        const fileExt = data.propertyDocument.name.split('.').pop();
-        const fileName = `${authData.user.id}/property-document-${Date.now()}.${fileExt}`;
-        
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from('landlord-documents')
-          .upload(fileName, data.propertyDocument);
+        try {
+          const fileExt = data.propertyDocument.name.split('.').pop();
+          const fileName = `${authData.user.id}/property-document-${Date.now()}.${fileExt}`;
 
-        if (uploadError) {
-          console.error('Property document upload error:', uploadError);
-          return { success: false, error: 'Failed to upload property document' };
+          const { error: uploadError } = await supabase.storage
+            .from('landlord-documents')
+            .upload(fileName, data.propertyDocument);
+
+          if (uploadError) {
+            console.error('Property document upload error:', uploadError);
+            // Don't fail registration, just skip the upload
+          } else {
+            // Get public URL
+            const { data: urlData } = supabase.storage
+              .from('landlord-documents')
+              .getPublicUrl(fileName);
+
+            propertyDocumentUrl = urlData.publicUrl;
+          }
+        } catch (uploadErr) {
+          console.error('Property document upload exception:', uploadErr);
+          // Continue registration without document
         }
-
-        // Get public URL
-        const { data: urlData } = supabase.storage
-          .from('landlord-documents')
-          .getPublicUrl(fileName);
-        
-        propertyDocumentUrl = urlData.publicUrl;
       }
 
-      // Create user profile
+      // Create user profile (without document fields - those go in landlord_profiles)
       const { error: profileError } = await supabase
         .from('users')
         .insert({
@@ -456,28 +458,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           phone: data.phone,
           role: 'landlord',
           is_verified: false,
-          identity_verification_status: 'pending',
-          business_permit_photo: businessPermitUrl,
-          property_document_photo: propertyDocumentUrl,
           created_at: new Date().toISOString(),
         });
 
       if (profileError) {
-        return { success: false, error: 'Failed to create profile' };
+        console.error('Profile creation error:', profileError);
+        return { success: false, error: `Failed to create profile: ${profileError.message}` };
       }
 
-      // Create landlord profile
-      const { error: landlordProfileError } = await supabase
-        .from('landlord_profiles')
-        .insert({
-          user_id: authData.user.id,
-          identity_verification_status: 'pending',
-          business_permit_photo: businessPermitUrl,
-          property_document_photo: propertyDocumentUrl,
-        });
+      // Create landlord profile (optional - don't fail if table doesn't exist)
+      try {
+        const { error: landlordProfileError } = await supabase
+          .from('landlord_profiles')
+          .insert({
+            user_id: authData.user.id,
+            identity_verification_status: 'pending',
+            business_permit_photo: businessPermitUrl || null,
+            property_document_photo: propertyDocumentUrl || null,
+          });
 
-      if (landlordProfileError) {
-        console.error('Failed to create landlord profile:', landlordProfileError);
+        if (landlordProfileError) {
+          console.error('Failed to create landlord profile:', landlordProfileError);
+          // Don't fail registration if landlord_profiles table doesn't exist
+        }
+      } catch (landlordProfileErr) {
+        console.error('Landlord profile table may not exist:', landlordProfileErr);
+        // Continue anyway
       }
 
       const newLandlord: LandlordUser = {
@@ -568,13 +574,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
-  const linkStudent = useCallback(async (parentId: string, studentEmail: string): Promise<{ success: boolean; error?: string }> => {
+  const linkStudent = useCallback(async (_parentId: string, _studentEmail: string): Promise<{ success: boolean; error?: string }> => {
     // This function is kept for backward compatibility but parent-student linking
     // is now handled through the invitation system
     return { success: true };
   }, []);
 
-  const linkParent = useCallback(async (studentId: string, parentEmail: string): Promise<{ success: boolean; error?: string }> => {
+  const linkParent = useCallback(async (_studentId: string, _parentEmail: string): Promise<{ success: boolean; error?: string }> => {
     // This function is kept for backward compatibility but parent-student linking
     // is now handled through the invitation system
     return { success: true };
@@ -639,11 +645,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const getAllUsers = useCallback(async (): Promise<User[]> => {
     try {
+      // Select only the columns we need
       const { data, error } = await supabase
         .from('users')
-        .select('*');
+        .select('id, email, first_name, last_name, phone, role, is_verified, created_at')
+        .order('created_at', { ascending: false });
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error fetching users:', error);
+        return [];
+      }
+
+      if (!data) return [];
 
       return data.map(d => ({
         id: d.id,

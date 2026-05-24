@@ -1,7 +1,8 @@
 // Landlord Dashboard
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth, useAppData } from '../../context';
+import type { StudentUser } from '../../types';
 import {
   Building2,
   Calendar,
@@ -305,7 +306,15 @@ const LandlordDashboard = () => {
   const bookings = getBookingsByLandlord(user.id);
   const boardingHouses = getBoardingHousesByLandlord(user.id);
   const pendingBookings = bookings.filter(b => b.status === 'pending');
-  const students = getStudents();
+  const [students, setStudents] = useState<StudentUser[]>([]);
+
+  useEffect(() => {
+    const loadStudents = async () => {
+      const data = await getStudents();
+      setStudents(data);
+    };
+    loadStudents();
+  }, [getStudents]);
 
   const landlordRooms = useMemo(
     () =>
@@ -314,40 +323,10 @@ const LandlordDashboard = () => {
         .map((room) => ({
           ...room,
           boardingHouse: boardingHouses.find((bh) => bh.id === room.boardingHouseId),
-          isSample: false,
         })),
     [rooms, boardingHouses]
   );
-
-  const sampleBoardingHouse = boardingHouses[0] || {
-    id: 'sample-bh',
-    name: 'Sample Tuluyan Hub Residence',
-    city: 'Quezon City',
-    address: '123 Campus Avenue, Quezon City',
-    description: 'Sample listing preview for landlord room cards.',
-    photos: ['https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=1200'],
-    amenities: ['WiFi', 'CCTV', 'Laundry Area', 'Common Kitchen'],
-  };
-
-  const sampleRoomCard = {
-    id: 'sample-landlord-room',
-    boardingHouseId: sampleBoardingHouse.id,
-    roomNumber: 'A-101',
-    type: 'single' as FormRoomType,
-    capacity: 1,
-    pricePerMonth: 6500,
-    description:
-      'Sample room preview. Add your first room listing and your real room cards will appear here automatically.',
-    photos: [sampleBoardingHouse.photos[0]],
-    amenities: ['Bed', 'Desk', 'Fan', 'WiFi'],
-    isAvailable: true,
-    rating: 4.8,
-    totalReviews: 12,
-    boardingHouse: sampleBoardingHouse,
-    isSample: true,
-  };
-
-  const displayedRoomCards = landlordRooms.length > 0 ? landlordRooms : [sampleRoomCard];
+  const displayedRoomCards = landlordRooms;
 
   const selectedRoomData = displayedRoomCards.find((room) => room.id === selectedRoomId) || null;
 
@@ -357,7 +336,7 @@ const LandlordDashboard = () => {
   };
 
   const openEditRoomModal = () => {
-    if (!selectedRoomData || selectedRoomData.isSample) return;
+    if (!selectedRoomData) return;
 
     setEditRoomError('');
     setEditRoomForm({
@@ -378,10 +357,7 @@ const LandlordDashboard = () => {
     e.preventDefault();
     setEditRoomError('');
 
-    if (!selectedRoomData || selectedRoomData.isSample) {
-      setEditRoomError('Sample room cannot be edited.');
-      return;
-    }
+    if (!selectedRoomData) return;
 
     if (!editRoomForm.roomNumber.trim() || !editRoomForm.pricePerMonth.trim() || !editRoomForm.description.trim()) {
       setEditRoomError('Room number, monthly price, and description are required.');
@@ -672,24 +648,7 @@ const LandlordDashboard = () => {
     };
   };
 
-  const defaultTrendFallback =
-    trendView === 'daily'
-      ? [1200, 1450, 1320, 1600, 1700, 1680, 1890, 1940, 2060, 1980, 2120, 2230, 2190, 2310, 2400, 2450, 2510, 2590, 2680, 2750, 2830, 2910, 2990, 3070, 3190, 3240, 3320, 3410, 3500, 3620, 3740]
-      : trendView === 'yearly'
-        ? [280000, 340000, 390000, 470000, 540000]
-        : [32000, 38000, 36000, 43000, 47000, 51000, 49000, 56000, 54000, 59000, 61000, 65000];
-
-  const trendData = useMemo(() => {
-    const builtData = buildTrendData();
-    const hasRealValues = builtData.values.some((value) => value > 0);
-
-    return {
-      labels: builtData.labels,
-      values: hasRealValues ? builtData.values : builtData.labels.map((_, idx) => defaultTrendFallback[idx % defaultTrendFallback.length]),
-      periodLabel: builtData.periodLabel,
-      isSample: !hasRealValues,
-    };
-  }, [trendView, selectedAnalyticsYear, monthlyRevenueSeries, bookings, landlordRoomIds]);
+  const trendData = useMemo(() => buildTrendData(), [trendView, selectedAnalyticsYear, monthlyRevenueSeries, bookings, landlordRoomIds]);
 
   const chartMax = Math.max(...trendData.values, 1);
   const hoveredTrendPoint = hoveredTrendIndex === null
@@ -1604,9 +1563,6 @@ const LandlordDashboard = () => {
                       <div>
                         <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2"><BarChart3 className="w-5 h-5" /> Earnings Trend</h2>
                         <p className="text-sm text-gray-600">Filter by daily, monthly, or yearly performance</p>
-                        {trendData.isSample && (
-                          <p className="text-xs text-blue-700 mt-1">Showing sample data preview for this chart.</p>
-                        )}
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -2204,56 +2160,59 @@ const LandlordDashboard = () => {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                    {displayedRoomCards.map((room) => (
-                      <button
-                        key={room.id}
-                        type="button"
-                        onClick={() => openRoomDetailModal(room.id)}
-                        className="group cursor-pointer text-left"
-                      >
-                        <div className="relative aspect-4/3 rounded-xl overflow-hidden mb-2">
-                          <img
-                            src={room.photos[0] || room.boardingHouse?.photos[0]}
-                            alt={`Room ${room.roomNumber}`}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            loading="lazy"
-                          />
-                          <span
-                            className={`absolute top-3 left-3 text-[10px] px-2 py-1 rounded-full ${
-                              room.isSample ? 'bg-blue-600 text-white' : 'bg-gray-900 text-white'
-                            }`}
-                          >
-                            {room.isSample ? 'Sample Card' : 'Your Listing'}
-                          </span>
-                          <span className="absolute top-3 right-3 p-2">
-                            <Heart className="w-5 h-5 text-white fill-black/20 stroke-white" />
-                          </span>
-                          {!room.isAvailable && (
-                            <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                              <span className="text-white font-semibold">Not Available</span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <h3 className="font-semibold text-gray-900 truncate text-sm">{room.boardingHouse?.city}</h3>
-                            <div className="flex items-center space-x-1">
-                              <Star className="w-4 h-4 fill-current text-gray-900" />
-                              <span className="text-xs font-medium text-gray-900">{room.rating}</span>
-                            </div>
+                    {displayedRoomCards.length === 0 ? (
+                      <div className="col-span-full rounded-xl border border-dashed border-gray-300 p-8 text-center text-gray-500">
+                        <p className="font-medium text-gray-700">No room listings yet.</p>
+                        <p className="text-sm text-gray-500 mt-1">Add your first room to make it visible on the Home page.</p>
+                      </div>
+                    ) : (
+                      displayedRoomCards.map((room) => (
+                        <button
+                          key={room.id}
+                          type="button"
+                          onClick={() => openRoomDetailModal(room.id)}
+                          className="group cursor-pointer text-left"
+                        >
+                          <div className="relative aspect-4/3 rounded-xl overflow-hidden mb-2">
+                            <img
+                              src={room.photos[0] || room.boardingHouse?.photos[0]}
+                              alt={`Room ${room.roomNumber}`}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              loading="lazy"
+                            />
+                            <span className="absolute top-3 left-3 text-[10px] px-2 py-1 rounded-full bg-gray-900 text-white">
+                              Your Listing
+                            </span>
+                            <span className="absolute top-3 right-3 p-2">
+                              <Heart className="w-5 h-5 text-white fill-black/20 stroke-white" />
+                            </span>
+                            {!room.isAvailable && (
+                              <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                                <span className="text-white font-semibold">Not Available</span>
+                              </div>
+                            )}
                           </div>
-                          <p className="text-gray-600 text-xs truncate">{room.boardingHouse?.name} - Room {room.roomNumber}</p>
-                          <p className="text-gray-600 text-xs">{room.totalReviews} reviews • {room.type}</p>
-                          <p className="font-semibold text-gray-900 text-sm">
-                            {formatCurrency(room.pricePerMonth)} <span className="font-normal text-gray-600">/ month</span>
-                          </p>
-                          <span className="inline-block text-xs px-2 py-1 rounded-full bg-gray-900 text-white">
-                            View Details
-                          </span>
-                        </div>
-                      </button>
-                    ))}
+
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between">
+                              <h3 className="font-semibold text-gray-900 truncate text-sm">{room.boardingHouse?.city}</h3>
+                              <div className="flex items-center space-x-1">
+                                <Star className="w-4 h-4 fill-current text-gray-900" />
+                                <span className="text-xs font-medium text-gray-900">{room.rating}</span>
+                              </div>
+                            </div>
+                            <p className="text-gray-600 text-xs truncate">{room.boardingHouse?.name} - Room {room.roomNumber}</p>
+                            <p className="text-gray-600 text-xs">{room.totalReviews} reviews • {room.type}</p>
+                            <p className="font-semibold text-gray-900 text-sm">
+                              {formatCurrency(room.pricePerMonth)} <span className="font-normal text-gray-600">/ month</span>
+                            </p>
+                            <span className="inline-block text-xs px-2 py-1 rounded-full bg-gray-900 text-white">
+                              View Details
+                            </span>
+                          </div>
+                        </button>
+                      ))
+                    )}
                   </div>
                 </div>
               </>
@@ -2540,8 +2499,7 @@ const LandlordDashboard = () => {
                 <button
                   type="button"
                   onClick={openEditRoomModal}
-                  disabled={selectedRoomData.isSample}
-                  className="px-3 py-2 rounded-lg bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                  className="px-3 py-2 rounded-lg bg-gray-900 text-white hover:bg-gray-800 flex items-center gap-2"
                 >
                   <Pencil className="w-4 h-4" /> Edit
                 </button>
@@ -2641,11 +2599,6 @@ const LandlordDashboard = () => {
                       <p><span className="text-gray-500">Capacity:</span> <span className="font-medium text-gray-900">{selectedRoomData.capacity} person(s)</span></p>
                       <p><span className="text-gray-500">Availability:</span> <span className={`font-medium ${selectedRoomData.isAvailable ? 'text-green-700' : 'text-red-700'}`}>{selectedRoomData.isAvailable ? 'Available' : 'Not available'}</span></p>
                     </div>
-                    {selectedRoomData.isSample && (
-                      <p className="text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-lg p-2">
-                        This is a sample preview card. Add a room listing to see and edit your real room cards.
-                      </p>
-                    )}
                   </div>
                 </div>
               </div>

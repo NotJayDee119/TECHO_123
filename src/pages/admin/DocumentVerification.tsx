@@ -1,7 +1,8 @@
 // Admin Document Verification Page
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, useAppData } from '../../context';
+import type { StudentUser, LandlordUser } from '../../types';
 import { Shield, FileText, CheckCircle, XCircle, LogOut, Users, Building2, Clock, Eye, AlertCircle, User } from 'lucide-react';
 import { formatDate } from '../../utils/helpers';
 
@@ -26,6 +27,76 @@ const DocumentVerification = () => {
   const [viewingDocument, setViewingDocument] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [showRejectionModal, setShowRejectionModal] = useState(false);
+  const [pendingStudents, setPendingStudents] = useState<PendingVerification[]>([]);
+  const [pendingLandlords, setPendingLandlords] = useState<PendingVerification[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadPendingVerifications = async () => {
+      try {
+        const students = await getStudents();
+        const landlords = await getLandlords();
+
+        // Get pending student verifications
+        const studentVerifications: PendingVerification[] = students
+          .filter((s: StudentUser) => s.governmentIdPhoto && !s.isVerified)
+          .map((s: StudentUser) => ({
+            userId: s.id,
+            userName: `${s.firstName} ${s.lastName}`,
+            userEmail: s.email,
+            userRole: 'student' as const,
+            documents: [
+              {
+                type: s.governmentIdType || 'government_id',
+                url: s.governmentIdPhoto || '',
+                submittedAt: s.createdAt,
+              }
+            ],
+            submittedAt: s.createdAt,
+          }));
+
+        // Get pending landlord verifications
+        const landlordVerifications: PendingVerification[] = landlords
+          .filter((l: LandlordUser) => (l.businessPermitPhoto || l.propertyDocumentPhoto) && !l.isVerified)
+          .map((l: LandlordUser) => {
+            const docs = [];
+            if (l.businessPermitPhoto) {
+              docs.push({
+                type: 'business_permit',
+                url: l.businessPermitPhoto,
+                submittedAt: l.createdAt,
+              });
+            }
+            if (l.propertyDocumentPhoto) {
+              docs.push({
+                type: l.propertyDocumentType || 'property_document',
+                url: l.propertyDocumentPhoto,
+                submittedAt: l.createdAt,
+              });
+            }
+            return {
+              userId: l.id,
+              userName: `${l.firstName} ${l.lastName}`,
+              userEmail: l.email,
+              userRole: 'landlord' as const,
+              documents: docs,
+              submittedAt: l.createdAt,
+            };
+          });
+
+        setPendingStudents(studentVerifications);
+        setPendingLandlords(landlordVerifications);
+      } catch (error) {
+        console.error('Error loading pending verifications:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (user && user.role === 'admin') {
+      loadPendingVerifications();
+    }
+  }, [user, getStudents, getLandlords]);
 
   if (!user || user.role !== 'admin') {
     return (
@@ -38,54 +109,16 @@ const DocumentVerification = () => {
     );
   }
 
-  const students = getStudents();
-  const landlords = getLandlords();
-
-  // Get pending verifications
-  const pendingStudents: PendingVerification[] = students
-    .filter(s => s.governmentIdPhoto && !s.isVerified)
-    .map(s => ({
-      userId: s.id,
-      userName: `${s.firstName} ${s.lastName}`,
-      userEmail: s.email,
-      userRole: 'student' as const,
-      documents: [
-        {
-          type: s.governmentIdType || 'government_id',
-          url: s.governmentIdPhoto || '',
-          submittedAt: s.createdAt,
-        }
-      ],
-      submittedAt: s.createdAt,
-    }));
-
-  const pendingLandlords: PendingVerification[] = landlords
-    .filter(l => (l.businessPermitPhoto || l.propertyDocumentPhoto) && !l.isVerified)
-    .map(l => {
-      const docs = [];
-      if (l.businessPermitPhoto) {
-        docs.push({
-          type: 'business_permit',
-          url: l.businessPermitPhoto,
-          submittedAt: l.createdAt,
-        });
-      }
-      if (l.propertyDocumentPhoto) {
-        docs.push({
-          type: l.propertyDocumentType || 'property_document',
-          url: l.propertyDocumentPhoto,
-          submittedAt: l.createdAt,
-        });
-      }
-      return {
-        userId: l.id,
-        userName: `${l.firstName} ${l.lastName}`,
-        userEmail: l.email,
-        userRole: 'landlord' as const,
-        documents: docs,
-        submittedAt: l.createdAt,
-      };
-    });
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center pt-20">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-gray-300 border-t-gray-900 rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading verifications...</p>
+        </div>
+      </div>
+    );
+  }
 
   const allPending = [...pendingStudents, ...pendingLandlords].sort(
     (a, b) => new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime()
