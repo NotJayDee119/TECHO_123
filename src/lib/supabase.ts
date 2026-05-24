@@ -1,9 +1,24 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = 'https://bxvxtaseugsbhzwgceqi.supabase.co';
-const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4dnh0YXNldWdzYmh6d2djZXFpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MjcwMTMsImV4cCI6MjA5NTEwMzAxM30.w2_axm--NwXMOtZS4j-0HUDcfX8kQSkWcBs15W4UPJ8';
+const supabaseUrl =
+  import.meta.env.VITE_SUPABASE_URL ?? 'https://bxvxtaseugsbhzwgceqi.supabase.co';
+const supabaseAnonKey =
+  import.meta.env.VITE_SUPABASE_ANON_KEY ??
+  'sb_publishable_xG7Pb6B8QUFnkVa-MR5vNw_9yMsCP_h';
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error(
+    'Missing Supabase configuration. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env file.'
+  );
+}
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  },
+});
 
 // Types for parent invitations
 export interface ParentInvitation {
