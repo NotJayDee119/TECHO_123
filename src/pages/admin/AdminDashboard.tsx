@@ -1,15 +1,15 @@
 // Admin Dashboard - Modern Professional Design
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, useAppData } from '../../context';
-import { Shield, Star, Flag, CheckCircle, XCircle, LogOut, Users, Building2, Clock, FileText, Home, Search, ArrowRight, TrendingUp, AlertCircle } from 'lucide-react';
+import { Shield, Star, Flag, CheckCircle, XCircle, LogOut, Users, Building2, Clock, FileText, Search, ArrowRight, AlertCircle } from 'lucide-react';
 import { formatDate } from '../../utils/helpers';
 import { useState, useEffect } from 'react';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const { user, logout, getAllUsers } = useAuth();
-  const { getFlaggedReviews, getPendingReviews, approveReview, resolveFlag, 
-          boardingHouses, bookings } = useAppData();
+  const { getFlaggedReviews, getPendingReviews, approveReview, resolveFlag,
+          boardingHouses } = useAppData();
   
   const [allUsers, setAllUsers] = useState<any[]>([]);
   const [filteredUsers, setFilteredUsers] = useState<any[]>([]);
@@ -42,7 +42,6 @@ const AdminDashboard = () => {
   const pendingReviews = getPendingReviews();
   const students = allUsers.filter(u => u.role === 'student');
   const landlords = allUsers.filter(u => u.role === 'landlord');
-  const parents = allUsers.filter(u => u.role === 'parent');
   
   // Count pending document verifications
   const pendingVerifications = [
@@ -540,7 +539,6 @@ const AdminDashboard = () => {
                   flaggedReviews.map((review) => {
                     const student = students.find(s => s.id === review.studentId);
                     const bh = boardingHouses.find(b => b.id === review.boardingHouseId);
-                    const booking = bookings.find(b => b.id === review.bookingId);
                     return (
                       <div key={review.id} className="p-6 hover:bg-gray-50 transition-colors">
                         <div className="flex justify-between items-start mb-3">
