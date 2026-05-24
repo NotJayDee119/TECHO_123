@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import type { User, ParentUser, StudentUser, LandlordUser } from '../types';
-import { supabase } from '../lib/supabase';
+import { supabase, sendStudentInvitation, sendParentInvitation } from '../lib/supabase';
 
 interface AuthContextType {
   user: User | null;
@@ -574,17 +574,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
-  const linkStudent = useCallback(async (_parentId: string, _studentEmail: string): Promise<{ success: boolean; error?: string }> => {
-    // This function is kept for backward compatibility but parent-student linking
-    // is now handled through the invitation system
-    return { success: true };
-  }, []);
+  const linkStudent = useCallback(
+    async (parentId: string, studentEmail: string): Promise<{ success: boolean; error?: string }> => {
+      if (!user || user.role !== 'parent') {
+        return { success: false, error: 'You must be signed in as a parent to link a student.' };
+      }
+      const parentName = `${user.firstName} ${user.lastName}`.trim() || user.email;
+      const result = await sendStudentInvitation(parentId, user.email, parentName, studentEmail);
+      if (!result.success) {
+        return { success: false, error: result.error || 'Failed to send invitation' };
+      }
+      return { success: true };
+    },
+    [user]
+  );
 
-  const linkParent = useCallback(async (_studentId: string, _parentEmail: string): Promise<{ success: boolean; error?: string }> => {
-    // This function is kept for backward compatibility but parent-student linking
-    // is now handled through the invitation system
-    return { success: true };
-  }, []);
+  const linkParent = useCallback(
+    async (studentId: string, parentEmail: string): Promise<{ success: boolean; error?: string }> => {
+      if (!user || user.role !== 'student') {
+        return { success: false, error: 'You must be signed in as a student to link a parent.' };
+      }
+      const studentName = `${user.firstName} ${user.lastName}`.trim() || user.email;
+      const result = await sendParentInvitation(studentId, user.email, studentName, parentEmail);
+      if (!result.success) {
+        return { success: false, error: result.error || 'Failed to send invitation' };
+      }
+      return { success: true };
+    },
+    [user]
+  );
 
   const verifyStudentId = useCallback(async (
     studentId: string,

@@ -17,6 +17,10 @@ import type {
   ReviewFlag,
   Notification,
   CategoryRatings,
+  Payment,
+  PaymentType,
+  PaymentMethod,
+  PaymentStatus,
 } from '../types';
 import { supabase } from '../lib/supabase';
 import { generateId, generateBookingId, generateReviewToken } from '../utils/helpers';
@@ -87,9 +91,32 @@ interface AppDataContextType {
   markNotificationRead: (notificationId: string) => void;
   addNotification: (data: Omit<Notification, 'id' | 'createdAt' | 'isRead'>) => void;
 
+  // Payments
+  payments: Payment[];
+  getPaymentsByBooking: (bookingId: string) => Payment[];
+  getPaymentsByPayer: (payerId: string) => Payment[];
+  getPaymentsByPayee: (payeeId: string) => Payment[];
+  recordPayment: (data: RecordPaymentData) => Payment;
+  markPaymentPaid: (paymentId: string, method?: PaymentMethod, referenceNumber?: string) => void;
+  updatePaymentStatus: (paymentId: string, status: PaymentStatus, notes?: string) => void;
+
   // Document Verification
   approveDocument?: (userId: string, userRole: 'student' | 'landlord') => Promise<void>;
   rejectDocument?: (userId: string, userRole: 'student' | 'landlord', reason: string) => Promise<void>;
+}
+
+interface RecordPaymentData {
+  bookingId?: string;
+  payerId?: string;
+  payeeId?: string;
+  boardingHouseId?: string;
+  amount: number;
+  paymentType: PaymentType;
+  paymentMethod?: PaymentMethod;
+  referenceNumber?: string;
+  status?: PaymentStatus;
+  notes?: string;
+  paidAt?: string;
 }
 
 interface CreateBookingData {
@@ -308,6 +335,23 @@ const mapNotification = (r: Row): Notification => ({
   createdAt: (r.created_at as string) ?? new Date().toISOString(),
 });
 
+const mapPayment = (r: Row): Payment => ({
+  id: r.id as string,
+  bookingId: (r.booking_id as string) ?? undefined,
+  payerId: (r.payer_id as string) ?? undefined,
+  payeeId: (r.payee_id as string) ?? undefined,
+  boardingHouseId: (r.boarding_house_id as string) ?? undefined,
+  amount: Number(r.amount ?? 0),
+  paymentType: (r.payment_type as PaymentType) ?? 'other',
+  paymentMethod: (r.payment_method as PaymentMethod) ?? undefined,
+  referenceNumber: (r.reference_number as string) ?? undefined,
+  status: (r.status as PaymentStatus) ?? 'pending',
+  notes: (r.notes as string) ?? undefined,
+  paidAt: (r.paid_at as string) ?? undefined,
+  createdAt: (r.created_at as string) ?? new Date().toISOString(),
+  updatedAt: (r.updated_at as string) ?? new Date().toISOString(),
+});
+
 // ---------------- Provider ----------------
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [boardingHouses, setBoardingHouses] = useState<BoardingHouse[]>([]);
@@ -319,21 +363,25 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [reviewFlags, setReviewFlags] = useState<ReviewFlag[]>([]);
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
 
   // Refresh data whenever auth state changes
   const reloadAll = useCallback(async () => {
-    const [bhRes, roomRes, bookingRes, miRes, tokenRes, reviewRes, flagRes, rewardRes, notifRes] =
-      await Promise.all([
-        supabase.from('boarding_houses').select('*'),
-        supabase.from('rooms').select('*'),
-        supabase.from('bookings').select('*'),
-        supabase.from('move_in_verifications').select('*'),
-        supabase.from('review_tokens').select('*'),
-        supabase.from('reviews').select('*'),
-        supabase.from('review_flags').select('*'),
-        supabase.from('rewards').select('*'),
-        supabase.from('notifications').select('*'),
-      ]);
+    const [
+      bhRes, roomRes, bookingRes, miRes, tokenRes,
+      reviewRes, flagRes, rewardRes, notifRes, paymentRes,
+    ] = await Promise.all([
+      supabase.from('boarding_houses').select('*'),
+      supabase.from('rooms').select('*'),
+      supabase.from('bookings').select('*'),
+      supabase.from('move_in_verifications').select('*'),
+      supabase.from('review_tokens').select('*'),
+      supabase.from('reviews').select('*'),
+      supabase.from('review_flags').select('*'),
+      supabase.from('rewards').select('*'),
+      supabase.from('notifications').select('*'),
+      supabase.from('payments').select('*'),
+    ]);
 
     if (bhRes.data) setBoardingHouses(bhRes.data.map(mapBoardingHouse));
     if (roomRes.data) setRooms(roomRes.data.map(mapRoom));
@@ -344,6 +392,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     if (flagRes.data) setReviewFlags(flagRes.data.map(mapReviewFlag));
     if (rewardRes.data) setRewards(rewardRes.data.map(mapReward));
     if (notifRes.data) setNotifications(notifRes.data.map(mapNotification));
+    if (paymentRes.data) setPayments(paymentRes.data.map(mapPayment));
   }, []);
 
   const loadedRef = useRef(false);
@@ -544,9 +593,45 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
       void supabase.from('rooms').update({ is_available: false }).eq('id', data.roomId);
 
+      // Create a payment record for the reservation fee. If the booking was
+      // marked paid up-front, the payment lands as paid; otherwise pending.
+      const now = new Date().toISOString();
+      const isPaid = (data.paymentStatus || 'unpaid') === 'paid';
+      const room = rooms.find(r => r.id === data.roomId);
+      const bh = boardingHouses.find(b => b.id === data.boardingHouseId);
+      const landlordId = bh?.landlordId;
+
+      void supabase
+        .from('payments')
+        .insert({
+          booking_id: newBooking.id,
+          payer_id: data.parentId,
+          payee_id: landlordId ?? null,
+          boarding_house_id: data.boardingHouseId,
+          amount: data.reservationFee,
+          payment_type: 'reservation_fee',
+          status: isPaid ? 'paid' : 'pending',
+          paid_at: isPaid ? now : null,
+          notes:
+            bookingType === 'reservation'
+              ? `Reservation hold for room ${room?.roomNumber ?? ''}`.trim()
+              : `Reservation fee for room ${room?.roomNumber ?? ''}`.trim(),
+        })
+        .select()
+        .single()
+        .then(({ data: inserted, error }) => {
+          if (error) {
+            console.error('createBooking payment insert error:', error);
+            return;
+          }
+          if (inserted) {
+            setPayments(prev => [...prev, mapPayment(inserted as Row)]);
+          }
+        });
+
       return newBooking;
     },
-    [bookings]
+    [bookings, rooms, boardingHouses]
   );
 
   const confirmBooking = useCallback((bookingId: string) => {
@@ -1148,6 +1233,155 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     [addNotification]
   );
 
+  // ---------------- Payments ----------------
+  const getPaymentsByBooking = useCallback(
+    (bookingId: string) =>
+      payments
+        .filter(p => p.bookingId === bookingId)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    [payments]
+  );
+
+  const getPaymentsByPayer = useCallback(
+    (payerId: string) =>
+      payments
+        .filter(p => p.payerId === payerId)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    [payments]
+  );
+
+  const getPaymentsByPayee = useCallback(
+    (payeeId: string) =>
+      payments
+        .filter(p => p.payeeId === payeeId)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    [payments]
+  );
+
+  const recordPayment = useCallback((data: RecordPaymentData): Payment => {
+    const id = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
+      ? crypto.randomUUID()
+      : `pmt-${generateId()}`;
+    const now = new Date().toISOString();
+    const status = data.status ?? 'pending';
+    const newPayment: Payment = {
+      id,
+      bookingId: data.bookingId,
+      payerId: data.payerId,
+      payeeId: data.payeeId,
+      boardingHouseId: data.boardingHouseId,
+      amount: data.amount,
+      paymentType: data.paymentType,
+      paymentMethod: data.paymentMethod,
+      referenceNumber: data.referenceNumber,
+      status,
+      notes: data.notes,
+      paidAt: status === 'paid' ? (data.paidAt ?? now) : data.paidAt,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setPayments(prev => [...prev, newPayment]);
+
+    void supabase
+      .from('payments')
+      .insert({
+        id,
+        booking_id: data.bookingId ?? null,
+        payer_id: data.payerId ?? null,
+        payee_id: data.payeeId ?? null,
+        boarding_house_id: data.boardingHouseId ?? null,
+        amount: data.amount,
+        payment_type: data.paymentType,
+        payment_method: data.paymentMethod ?? null,
+        reference_number: data.referenceNumber ?? null,
+        status,
+        notes: data.notes ?? null,
+        paid_at: newPayment.paidAt ?? null,
+      })
+      .then(({ error }) => {
+        if (error) console.error('recordPayment error:', error);
+      });
+
+    return newPayment;
+  }, []);
+
+  const markPaymentPaid = useCallback(
+    (paymentId: string, method?: PaymentMethod, referenceNumber?: string) => {
+      const now = new Date().toISOString();
+      setPayments(prev =>
+        prev.map(p =>
+          p.id === paymentId
+            ? {
+                ...p,
+                status: 'paid',
+                paymentMethod: method ?? p.paymentMethod,
+                referenceNumber: referenceNumber ?? p.referenceNumber,
+                paidAt: now,
+                updatedAt: now,
+              }
+            : p
+        )
+      );
+
+      const paid = payments.find(p => p.id === paymentId);
+      if (paid?.bookingId) {
+        setBookings(prev =>
+          prev.map(b => (b.id === paid.bookingId ? { ...b, paymentStatus: 'paid' } : b))
+        );
+        void supabase
+          .from('bookings')
+          .update({ payment_status: 'paid' })
+          .eq('id', paid.bookingId);
+      }
+
+      void supabase
+        .from('payments')
+        .update({
+          status: 'paid',
+          payment_method: method ?? null,
+          reference_number: referenceNumber ?? null,
+          paid_at: now,
+        })
+        .eq('id', paymentId)
+        .then(({ error }) => {
+          if (error) console.error('markPaymentPaid error:', error);
+        });
+    },
+    [payments]
+  );
+
+  const updatePaymentStatus = useCallback(
+    (paymentId: string, status: PaymentStatus, notes?: string) => {
+      const now = new Date().toISOString();
+      setPayments(prev =>
+        prev.map(p =>
+          p.id === paymentId
+            ? {
+                ...p,
+                status,
+                notes: notes ?? p.notes,
+                paidAt: status === 'paid' ? now : p.paidAt,
+                updatedAt: now,
+              }
+            : p
+        )
+      );
+
+      void supabase
+        .from('payments')
+        .update({
+          status,
+          notes: notes ?? null,
+          paid_at: status === 'paid' ? now : null,
+        })
+        .eq('id', paymentId)
+        .then(({ error }) => {
+          if (error) console.error('updatePaymentStatus error:', error);
+        });
+    },
+    []
+  );
+
   const value: AppDataContextType = {
     boardingHouses,
     getBoardingHouse,
@@ -1195,6 +1429,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     getNotificationsByUser,
     markNotificationRead,
     addNotification,
+    payments,
+    getPaymentsByBooking,
+    getPaymentsByPayer,
+    getPaymentsByPayee,
+    recordPayment,
+    markPaymentPaid,
+    updatePaymentStatus,
     approveDocument,
     rejectDocument,
   };

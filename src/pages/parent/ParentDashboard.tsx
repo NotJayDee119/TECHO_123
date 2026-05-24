@@ -49,7 +49,10 @@ const getDueStatus = (dueDate: Date): { label: string; className: string } => {
 
 const ParentDashboard = () => {
   const { user, getStudents } = useAuth();
-  const { getBookingsByParent, getBoardingHouse, getRoom, completeBooking } = useAppData();
+  const {
+    getBookingsByParent, getBoardingHouse, getRoom, completeBooking,
+    getPaymentsByPayer,
+  } = useAppData();
   const [activeTab, setActiveTab] = useState<ParentDashboardTab>('dashboard');
   const [linkedStudents, setLinkedStudents] = useState<any[]>([]);
 
@@ -87,27 +90,51 @@ const ParentDashboard = () => {
   const paymentTrackedBookings = bookings.filter(b => b.status === 'active' || b.status === 'confirmed');
   const hasActiveBooking = bookings.some((b) => ['pending', 'confirmed', 'active'].includes(b.status));
 
-  const paymentHistoryEntries = useMemo(() => {
-    const realEntries = bookings.map((booking) => {
-      const boardingHouse = getBoardingHouse(booking.boardingHouseId);
-      const isReservation = booking.bookingType === 'reservation';
+  const paymentRows = user ? getPaymentsByPayer(user.id) : [];
 
+  const formatPaymentType = (t: string) =>
+    t.split('_').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ');
+
+  const formatStatus = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  const statusBadgeClass = (s: string) => {
+    switch (s) {
+      case 'paid':
+        return 'bg-green-100 text-green-700';
+      case 'pending':
+        return 'bg-yellow-100 text-yellow-700';
+      case 'failed':
+        return 'bg-red-100 text-red-700';
+      case 'refunded':
+        return 'bg-gray-200 text-gray-700';
+      default:
+        return 'bg-gray-100 text-gray-700';
+    }
+  };
+
+  const paymentHistoryEntries = useMemo(() => {
+    return paymentRows.map((p) => {
+      const booking = p.bookingId ? bookings.find(b => b.id === p.bookingId) : undefined;
+      const bh = p.boardingHouseId
+        ? getBoardingHouse(p.boardingHouseId)
+        : booking
+        ? getBoardingHouse(booking.boardingHouseId)
+        : undefined;
       return {
-        id: `real-${booking.id}`,
-        source: boardingHouse?.name || 'Boarding House',
-        type: isReservation ? 'Reservation Payment' : 'Booking Payment',
-        amount: booking.reservationFee,
-        status: booking.paymentStatus === 'paid' ? 'Paid' : 'Unpaid',
-        paidAt: booking.createdAt,
-        reference: `TX-${booking.id}`,
-        reservationExpiresAt: booking.reservationExpiresAt,
+        id: p.id,
+        source: bh?.name || 'Boarding House',
+        type: formatPaymentType(p.paymentType),
+        method: p.paymentMethod,
+        amount: p.amount,
+        status: formatStatus(p.status),
+        statusKey: p.status,
+        timestamp: p.paidAt || p.createdAt,
+        reference: p.referenceNumber || `TX-${p.id.slice(0, 8).toUpperCase()}`,
+        reservationExpiresAt: booking?.reservationExpiresAt,
+        notes: p.notes,
       };
     });
-
-    return [...realEntries].sort(
-      (a, b) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime()
-    );
-  }, [bookings, getBoardingHouse]);
+  }, [paymentRows, bookings, getBoardingHouse]);
 
   const handleLeaveBooking = (bookingId: string) => {
     if (window.confirm('Confirm move-out and leave this booking?')) {
@@ -199,9 +226,13 @@ const ParentDashboard = () => {
                 <CreditCard className="w-6 h-6 text-orange-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-600">Total Spent</p>
+                <p className="text-sm text-gray-600">Total Paid</p>
                 <p className="text-2xl font-bold text-gray-900">
-                  {formatCurrency(bookings.reduce((sum, b) => sum + b.reservationFee, 0))}
+                  {formatCurrency(
+                    paymentRows
+                      .filter((p) => p.status === 'paid')
+                      .reduce((sum, p) => sum + p.amount, 0)
+                  )}
                 </p>
               </div>
             </div>
@@ -456,8 +487,9 @@ const ParentDashboard = () => {
 
                 {paymentHistoryEntries.length === 0 ? (
                   <div className="p-8 text-center text-gray-500">
-                    <Bell className="w-12 h-12 mx-auto mb-4 text-gray-300" />
+                    <CreditCard className="w-12 h-12 mx-auto mb-4 text-gray-300" />
                     <p>No payment history yet.</p>
+                    <p className="text-xs mt-1">Your reservation, rent and deposit payments will appear here.</p>
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-100">
@@ -466,9 +498,14 @@ const ParentDashboard = () => {
                         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                           <div>
                             <p className="font-semibold text-gray-900">{entry.source}</p>
-                            <p className="text-sm text-gray-600">{entry.type}</p>
+                            <p className="text-sm text-gray-600">
+                              {entry.type}
+                              {entry.method ? ` · ${entry.method.toUpperCase()}` : ''}
+                            </p>
                             <p className="text-xs text-gray-500 mt-1">Reference: {entry.reference}</p>
-                            <p className="text-xs text-gray-500">Paid: {formatDate(entry.paidAt)}</p>
+                            <p className="text-xs text-gray-500">
+                              {entry.statusKey === 'paid' ? 'Paid' : 'Created'}: {formatDate(entry.timestamp)}
+                            </p>
                             {entry.reservationExpiresAt && (
                               <p className="text-xs text-blue-700 mt-1">
                                 Reservation Expires: {new Date(entry.reservationExpiresAt).toLocaleString('en-US', {
@@ -480,15 +517,14 @@ const ParentDashboard = () => {
                                 })}
                               </p>
                             )}
+                            {entry.notes && (
+                              <p className="text-xs text-gray-500 mt-1 italic">{entry.notes}</p>
+                            )}
                           </div>
 
                           <div className="text-right">
                             <p className="text-lg font-bold text-gray-900">{formatCurrency(entry.amount)}</p>
-                            <span className={`inline-block text-xs px-2 py-1 rounded-full ${
-                              entry.status === 'Paid'
-                                ? 'bg-green-100 text-green-700'
-                                : 'bg-yellow-100 text-yellow-700'
-                            }`}>
+                            <span className={`inline-block text-xs px-2 py-1 rounded-full ${statusBadgeClass(entry.statusKey)}`}>
                               {entry.status}
                             </span>
                           </div>

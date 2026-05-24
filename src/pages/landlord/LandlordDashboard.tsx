@@ -250,7 +250,8 @@ const DEFAULT_ROOM_EDIT_FORM: RoomEditForm = {
 const LandlordDashboard = () => {
   const { user, getStudents } = useAuth();
     const { getBookingsByLandlord, getBoardingHousesByLandlord,
-      confirmBooking, rooms, createRoom, createBoardingHouse, updateRoom } = useAppData();
+      confirmBooking, rooms, createRoom, createBoardingHouse, updateRoom,
+      getPaymentsByBooking, recordPayment, markPaymentPaid } = useAppData();
   const [activeTab, setActiveTab] = useState<DashboardTab>('dashboard');
   const [trendView, setTrendView] = useState<TrendView>('monthly');
   const [selectedAnalyticsYear, setSelectedAnalyticsYear] = useState(new Date().getFullYear());
@@ -955,6 +956,28 @@ const LandlordDashboard = () => {
 
   const markTenantAsPaid = (bookingId: string) => {
     setPaymentStatusOverrides((prev) => ({ ...prev, [bookingId]: 'paid' }));
+    // Persist this as a real monthly_rent payment in Supabase.
+    const booking = getBookingsByLandlord(user?.id || '').find(b => b.id === bookingId);
+    if (!booking) return;
+    const existing = getPaymentsByBooking(bookingId);
+    const monthlyPending = existing.find(
+      (p) => p.paymentType === 'monthly_rent' && p.status === 'pending'
+    );
+    if (monthlyPending) {
+      markPaymentPaid(monthlyPending.id);
+    } else {
+      recordPayment({
+        bookingId: booking.id,
+        payerId: booking.parentId,
+        payeeId: user?.id,
+        boardingHouseId: booking.boardingHouseId,
+        amount: booking.monthlyRent,
+        paymentType: 'monthly_rent',
+        status: 'paid',
+        paidAt: new Date().toISOString(),
+        notes: 'Monthly rent marked paid by landlord',
+      });
+    }
   };
 
   const sendPaymentReminder = (bookingId: string) => {
