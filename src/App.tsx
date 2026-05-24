@@ -14,6 +14,7 @@ const RegisterParent = lazy(() => import('./pages/auth/RegisterParent'));
 const RegisterStudent = lazy(() => import('./pages/auth/RegisterStudent'));
 const RegisterLandlord = lazy(() => import('./pages/auth/RegisterLandlord'));
 const AcceptParentInvitation = lazy(() => import('./pages/auth/AcceptParentInvitation'));
+const AcceptStudentInvitation = lazy(() => import('./pages/auth/AcceptStudentInvitation'));
 
 // Lazy load common pages
 const HostAccess = lazy(() => import('./pages/common/HostAccess'));
@@ -148,6 +149,7 @@ function App() {
                   <Route path="/register/student" element={<RegisterStudent />} />
                   <Route path="/register/landlord" element={<RegisterLandlord />} />
                   <Route path="/parent/accept-invitation" element={<AcceptParentInvitation />} />
+                  <Route path="/student/accept-invitation" element={<AcceptStudentInvitation />} />
                   <Route path="/host/access" element={<HostAccess />} />
                   <Route path="/verify-host-id" element={<VerifyHostId />} />
                   <Route path="/link-student" element={<LinkStudent />} />

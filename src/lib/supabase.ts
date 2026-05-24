@@ -33,6 +33,21 @@ export interface ParentInvitation {
   expires_at: string;
 }
 
+// Types for student invitations (parent → student)
+export interface StudentInvitation {
+  id: string;
+  parent_id: string;
+  parent_email: string;
+  parent_name: string;
+  student_email: string;
+  invitation_token: string;
+  status: 'pending' | 'accepted' | 'expired';
+  created_at: string;
+  expires_at: string;
+  accepted_at?: string | null;
+  accepted_by?: string | null;
+}
+
 // Send parent invitation
 export async function sendParentInvitation(
   studentId: string,
@@ -207,6 +222,236 @@ export async function acceptInvitation(
     return { success: true, parentId: authData.user.id };
   } catch (error) {
     console.error('Unexpected error:', error);
+    return { success: false, error: 'An unexpected error occurred' };
+  }
+}
+
+// ============================================
+// Parent → Student linking
+// ============================================
+
+/**
+ * Send a parent → student invitation. If a user already exists with the
+ * given email and role 'student', they are linked directly. Otherwise an
+ * invitation row is created and an email link is generated.
+ */
+export async function sendStudentInvitation(
+  parentId: string,
+  parentEmail: string,
+  parentName: string,
+  studentEmail: string
+): Promise<{
+  success: boolean;
+  error?: string;
+  alreadyLinked?: boolean;
+  linkedStudentId?: string;
+  invitationId?: string;
+  invitationLink?: string;
+}> {
+  try {
+    const normalizedEmail = studentEmail.trim().toLowerCase();
+
+    // 1. If a student account already exists with this email, link directly.
+    const { data: existingStudent } = await supabase
+      .from('users')
+      .select('id, email, role, linked_parent_id')
+      .ilike('email', normalizedEmail)
+      .eq('role', 'student')
+      .maybeSingle();
+
+    if (existingStudent) {
+      if (existingStudent.linked_parent_id && existingStudent.linked_parent_id === parentId) {
+        return { success: true, alreadyLinked: true, linkedStudentId: existingStudent.id };
+      }
+
+      // Link student → parent.
+      const { error: linkError } = await supabase
+        .from('users')
+        .update({ linked_parent_id: parentId })
+        .eq('id', existingStudent.id);
+      if (linkError) {
+        return { success: false, error: linkError.message };
+      }
+
+      // Append student id to parent's linked_student_ids array.
+      const { data: parentRow } = await supabase
+        .from('users')
+        .select('linked_student_ids')
+        .eq('id', parentId)
+        .maybeSingle();
+
+      const current: string[] = Array.isArray(parentRow?.linked_student_ids)
+        ? (parentRow!.linked_student_ids as string[])
+        : [];
+      if (!current.includes(existingStudent.id)) {
+        await supabase
+          .from('users')
+          .update({ linked_student_ids: [...current, existingStudent.id] })
+          .eq('id', parentId);
+      }
+
+      return { success: true, linkedStudentId: existingStudent.id };
+    }
+
+    // 2. Otherwise create an invitation.
+    const invitationToken = crypto.randomUUID();
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+
+    const { data, error } = await supabase
+      .from('student_invitations')
+      .insert({
+        parent_id: parentId,
+        parent_email: parentEmail,
+        parent_name: parentName,
+        student_email: normalizedEmail,
+        invitation_token: invitationToken,
+        status: 'pending',
+        expires_at: expiresAt.toISOString(),
+      })
+      .select()
+      .single();
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+
+    const invitationLink = `${window.location.origin}/student/accept-invitation?token=${invitationToken}`;
+    return { success: true, invitationId: data.id, invitationLink };
+  } catch (error) {
+    console.error('sendStudentInvitation error:', error);
+    return { success: false, error: 'An unexpected error occurred' };
+  }
+}
+
+export async function verifyStudentInvitationToken(token: string): Promise<{
+  valid: boolean;
+  invitation?: StudentInvitation;
+  error?: string;
+}> {
+  try {
+    const { data, error } = await supabase
+      .from('student_invitations')
+      .select('*')
+      .eq('invitation_token', token)
+      .eq('status', 'pending')
+      .single();
+
+    if (error || !data) {
+      return { valid: false, error: 'Invalid or expired invitation' };
+    }
+
+    const expiresAt = new Date(data.expires_at);
+    if (expiresAt < new Date()) {
+      await supabase
+        .from('student_invitations')
+        .update({ status: 'expired' })
+        .eq('id', data.id);
+      return { valid: false, error: 'This invitation has expired' };
+    }
+
+    return { valid: true, invitation: data };
+  } catch (error) {
+    console.error('verifyStudentInvitationToken error:', error);
+    return { valid: false, error: 'An error occurred while verifying the invitation' };
+  }
+}
+
+export async function acceptStudentInvitation(
+  token: string,
+  studentData: {
+    firstName: string;
+    lastName: string;
+    phone: string;
+    password: string;
+  }
+): Promise<{ success: boolean; error?: string; studentId?: string }> {
+  try {
+    const verification = await verifyStudentInvitationToken(token);
+    if (!verification.valid || !verification.invitation) {
+      return { success: false, error: verification.error };
+    }
+
+    const invitation = verification.invitation;
+    const studentEmail = invitation.student_email;
+
+    // Create the student auth account.
+    const { data: authData, error: authError } = await supabase.auth.signUp({
+      email: studentEmail,
+      password: studentData.password,
+      options: {
+        data: {
+          first_name: studentData.firstName,
+          last_name: studentData.lastName,
+          phone: studentData.phone,
+          role: 'student',
+          linked_parent_id: invitation.parent_id,
+        },
+      },
+    });
+
+    if (authError) {
+      return { success: false, error: authError.message };
+    }
+    if (!authData.user) {
+      return { success: false, error: 'Failed to create user account' };
+    }
+
+    const studentId = authData.user.id;
+
+    const { error: profileError } = await supabase
+      .from('users')
+      .insert({
+        id: studentId,
+        email: studentEmail,
+        first_name: studentData.firstName,
+        last_name: studentData.lastName,
+        phone: studentData.phone,
+        role: 'student',
+        linked_parent_id: invitation.parent_id,
+        is_verified: false,
+        identity_verification_status: 'pending',
+        created_at: new Date().toISOString(),
+      });
+
+    if (profileError) {
+      console.error('Profile creation error:', profileError);
+      return { success: false, error: 'Failed to create student profile' };
+    }
+
+    await supabase.from('student_profiles').insert({
+      user_id: studentId,
+      identity_verification_status: 'pending',
+    });
+
+    await supabase
+      .from('student_invitations')
+      .update({
+        status: 'accepted',
+        accepted_at: new Date().toISOString(),
+        accepted_by: studentId,
+      })
+      .eq('id', invitation.id);
+
+    // Add this student to the parent's linked_student_ids.
+    const { data: parentRow } = await supabase
+      .from('users')
+      .select('linked_student_ids')
+      .eq('id', invitation.parent_id)
+      .maybeSingle();
+    const current: string[] = Array.isArray(parentRow?.linked_student_ids)
+      ? (parentRow!.linked_student_ids as string[])
+      : [];
+    if (!current.includes(studentId)) {
+      await supabase
+        .from('users')
+        .update({ linked_student_ids: [...current, studentId] })
+        .eq('id', invitation.parent_id);
+    }
+
+    return { success: true, studentId };
+  } catch (error) {
+    console.error('acceptStudentInvitation error:', error);
     return { success: false, error: 'An unexpected error occurred' };
   }
 }

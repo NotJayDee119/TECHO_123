@@ -224,6 +224,43 @@ export interface AuthState {
   isLoading: boolean;
 }
 
+// Payment Types
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+export type PaymentType = 'reservation_fee' | 'monthly_rent' | 'security_deposit' | 'other';
+export type PaymentMethod = 'gcash' | 'cash' | 'bank_transfer' | 'card' | 'other';
+
+export interface Payment {
+  id: string;
+  bookingId?: string;
+  payerId?: string;
+  payeeId?: string;
+  boardingHouseId?: string;
+  amount: number;
+  paymentType: PaymentType;
+  paymentMethod?: PaymentMethod;
+  referenceNumber?: string;
+  status: PaymentStatus;
+  notes?: string;
+  paidAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Student Invitation (parent → student)
+export interface StudentInvitation {
+  id: string;
+  parentId: string;
+  parentEmail: string;
+  parentName: string;
+  studentEmail: string;
+  invitationToken: string;
+  status: 'pending' | 'accepted' | 'expired';
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt?: string;
+  acceptedBy?: string;
+}
+
 // Document Verification Types
 export interface DocumentVerification {
   id: string;
