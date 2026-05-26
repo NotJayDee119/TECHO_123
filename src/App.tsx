@@ -25,6 +25,8 @@ const MoveInConfirmation = lazy(() => import('./pages/common/MoveInConfirmation'
 const SubmitReview = lazy(() => import('./pages/common/SubmitReview'));
 const ReviewSuccess = lazy(() => import('./pages/common/ReviewSuccess'));
 const Profile = lazy(() => import('./pages/common/Profile'));
+const ProfileEdit = lazy(() => import('./pages/common/ProfileEdit'));
+const SearchRooms = lazy(() => import('./pages/common/SearchRooms'));
 
 // Lazy load student pages
 const LinkStudent = lazy(() => import('./pages/student/LinkStudent'));
@@ -40,12 +42,15 @@ const LandlordPropertiesPage = lazy(() => import('./pages/landlord/LandlordPrope
 const LandlordPendingPage = lazy(() => import('./pages/landlord/LandlordPendingPage'));
 const LandlordActiveTenantsPage = lazy(() => import('./pages/landlord/LandlordActiveTenantsPage'));
 const LandlordReviewsPage = lazy(() => import('./pages/landlord/LandlordReviewsPage'));
+const AddPropertyPage = lazy(() => import('./pages/landlord/AddPropertyPage'));
+const AddRoomPage = lazy(() => import('./pages/landlord/AddRoomPage'));
 
 // Lazy load admin pages
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const DocumentVerification = lazy(() => import('./pages/admin/DocumentVerification'));
 const AdminStudentsPage = lazy(() => import('./pages/admin/AdminStudentsPage'));
 const AdminLandlordsPage = lazy(() => import('./pages/admin/AdminLandlordsPage'));
+const AdminStatistics = lazy(() => import('./pages/admin/AdminStatistics'));
 
 // Loading component
 const PageLoader = () => (
@@ -142,6 +147,7 @@ function App() {
                   <Route path="/" element={<Home />} />
                   <Route path="/about" element={<About />} />
                   <Route path="/contact" element={<Contact />} />
+                  <Route path="/search" element={<SearchRooms />} />
                   
                   {/* Auth Routes */}
                   <Route path="/login" element={<Login />} />
@@ -213,6 +219,22 @@ function App() {
                     }
                   />
                   <Route
+                    path="/dashboard/landlord/properties/add"
+                    element={
+                      <ProtectedRoute allowedRoles={['landlord']}>
+                        <AddPropertyPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/dashboard/landlord/rooms/add"
+                    element={
+                      <ProtectedRoute allowedRoles={['landlord']}>
+                        <AddRoomPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
                     path="/dashboard/admin"
                     element={
                       <ProtectedRoute allowedRoles={['admin']}>
@@ -244,9 +266,18 @@ function App() {
                       </ProtectedRoute>
                     }
                   />
+                  <Route
+                    path="/dashboard/admin/statistics"
+                    element={
+                      <ProtectedRoute allowedRoles={['admin']}>
+                        <AdminStatistics />
+                      </ProtectedRoute>
+                    }
+                  />
                   
                   {/* Profile Route */}
                   <Route path="/profile" element={<Profile />} />
+                  <Route path="/profile/edit" element={<ProfileEdit />} />
                   
                   {/* Booking Routes */}
                   <Route path="/room/:roomId" element={<RoomDetail />} />

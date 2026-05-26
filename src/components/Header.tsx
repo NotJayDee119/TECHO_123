@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Home, Info, Building2, Mail, Menu, X, Search, User, LogOut, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import NotificationDropdown from './NotificationDropdown';
 
 interface HeaderProps {
   isScrolled?: boolean;
@@ -210,7 +211,21 @@ const Header = ({
           {/* Right Side - User Menu or Become a Host */}
           <div className="hidden md:flex items-center flex-shrink-0 space-x-4">
             {isAuthenticated && user ? (
-              <div className="relative">
+              <>
+                {/* Search Button */}
+                <button
+                  onClick={() => navigate('/search')}
+                  className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-full transition-colors"
+                  aria-label="Search rooms"
+                >
+                  <Search className="w-6 h-6" />
+                </button>
+
+                {/* Notifications */}
+                <NotificationDropdown />
+
+                {/* User Menu */}
+                <div className="relative">
                 <button
                   onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
                   className="flex items-center space-x-2 px-3 py-2 rounded-full border border-gray-300 hover:shadow-md transition-all duration-200"
@@ -259,6 +274,7 @@ const Header = ({
                   </div>
                 )}
               </div>
+              </>
             ) : (
               <>
                 <Link

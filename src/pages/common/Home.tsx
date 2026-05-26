@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Search, Star, Heart, ArrowRight } from 'lucide-react';
 import { useAppData } from '../../context';
 import { formatCurrency } from '../../utils/helpers';
 
 const Home = () => {
   const { rooms, boardingHouses } = useAppData();
+  const navigate = useNavigate();
   const [searchData, setSearchData] = useState({
     location: '',
     startDate: '',
@@ -75,7 +76,10 @@ const Home = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    console.log('Searching with:', searchData);
+    const params = new URLSearchParams();
+    if (searchData.location) params.set('location', searchData.location);
+    if (searchData.guests) params.set('capacity', searchData.guests);
+    navigate(`/search?${params.toString()}`);
   };
 
   // Get room with boarding house info

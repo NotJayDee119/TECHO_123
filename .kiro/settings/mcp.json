@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-postgres",
+        "postgresql://postgres.bxvxtaseugsbhzwgceqi:8aqVmsaGUqBPGc7t@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres"
+      ],
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}

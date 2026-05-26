@@ -196,6 +196,24 @@ const AdminDashboard = () => {
               </div>
             </div>
           </Link>
+
+          {/* Statistics Card */}
+          <Link to="/dashboard/admin/statistics" className="block group">
+            <div className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-md transition-all border border-gray-100 group-hover:border-purple-200">
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center">
+                  <FileText className="w-6 h-6 text-white" />
+                </div>
+                <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-purple-600 transition-colors" />
+              </div>
+              <h3 className="text-3xl font-bold text-gray-900 mb-1">{boardingHouses.length}</h3>
+              <p className="text-sm text-gray-600">Platform Statistics</p>
+              <div className="mt-3 flex items-center gap-1 text-xs text-purple-600">
+                <Star className="w-3 h-3" />
+                <span>View detailed analytics</span>
+              </div>
+            </div>
+          </Link>
         </div>
 
         {/* Tab Navigation */}
